@@ -1,0 +1,41 @@
+{
+  "name": "@overleaf-mcp/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker, Durable Object, OAuth and console for overleaf-mcp",
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "build": "vite build",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "deploy:dry-run": "wrangler deploy --dry-run --outdir=.wrangler/dry-run",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@fontsource/commissioner": "^5.3.1",
+    "@fontsource/red-hat-display": "^5.3.1",
+    "@fontsource/red-hat-mono": "^5.3.1",
+    "@modelcontextprotocol/server": "2.6.0",
+    "@overleaf-mcp/core": "0.1.0",
+    "@solidjs/router": "^2.0.1",
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.0",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9.3",
+    "vite": "^8.4.5",
+    "vitest": "4.1.12",
+    "wrangler": "4.176.0"
+  }
+}

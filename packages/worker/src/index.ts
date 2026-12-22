@@ -1,0 +1,188 @@
+// Worker entrypoint: workers-oauth-provider gates /mcp, serves OAuth discovery,
+// dynamic client registration and token endpoints, and delegates everything
+// else to handleDefaultRequest (console, consent, Connect Overleaf cookie paste).
+// MCP tool calls are forwarded to the per-user UserSession Durable Object.
+
+import { env as runtimeEnvRaw } from "cloudflare:workers";
+import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
+import { McpServer, createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
+import {
+  SERVER_NAME,
+  SERVER_VERSION,
+  TOOL_DEFINITIONS,
+  type ToolResponse,
+} from "@overleaf-mcp/core";
+import { z } from "zod";
+import { handleDefaultRequest } from "./router";
+import { callUserTool, type ToolCallOutcome } from "./user-session-runtime";
+
+// cloudflare:workers types env as Cloudflare.Env; at runtime it is our Env
+// (including the OAUTH_PROVIDER helper injected by the OAuth layer).
+const runtimeEnv = runtimeEnvRaw as unknown as Env;
+
+// 10 MiB of upload_file decodes from ~13.3 MiB of base64 plus JSON envelope.
+const MAX_REQUEST_BODY_BYTES = 20 * 1024 * 1024;
+
+const CONNECT_URL = (env: Env) => `${new URL(env.MCP_RESOURCE).origin}/console/connect`;
+
+function textToolResult(text: string, isError = false): ToolResponse {
+  return isError
+    ? { content: [{ type: "text", text }], isError: true }
+    : { content: [{ type: "text", text }] };
+}
+
+/** Map a DO outcome to the MCP tool result, keeping session errors explicit. */
+export function mapToolOutcome(outcome: ToolCallOutcome, env: Env): ToolResponse {
+  if (outcome.ok) return outcome.result;
+  const connectUrl = CONNECT_URL(env);
+  switch (outcome.code) {
+    case "NO_OVERLEAF_CONNECTION":
+      return textToolResult(
+        `NO_OVERLEAF_CONNECTION: ${outcome.message} Connect Overleaf at ${connectUrl} ` +
+          "using the local Chrome helper or the manual cookie fallback, then retry.",
+        true,
+      );
+    case "OVERLEAF_REAUTH_REQUIRED":
+      return textToolResult(
+        `OVERLEAF_REAUTH_REQUIRED: ${outcome.message} Reconnect Overleaf at ${connectUrl}, then retry.`,
+        true,
+      );
+    case "OVERLEAF_UNAVAILABLE":
+      return textToolResult(
+        `OVERLEAF_UNAVAILABLE: ${outcome.message} This is a transport problem reaching Overleaf; retry shortly.`,
+        true,
+      );
+    default:
+      return textToolResult(outcome.message, true);
+  }
+}
+
+/**
+ * Builds one MCP server instance per request. Every tool registered here is
+ * defined once in @overleaf-mcp/core; this factory only adapts its schema and
+ * forwards the call to the user's Durable Object.
+ */
+export function createServer(
+  { authInfo, env = runtimeEnv }: { authInfo?: AuthInfo; env?: Env } = {},
+): McpServer {
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  const userId =
+    authInfo && typeof authInfo.extra?.userId === "string" ? authInfo.extra.userId : undefined;
+
+  for (const def of TOOL_DEFINITIONS) {
+    server.registerTool(
+      def.name,
+      {
+        title: def.config.title,
+        description: def.config.description,
+        inputSchema: z.object(def.config.inputSchema),
+        ...(def.config.annotations ? { annotations: def.config.annotations } : {}),
+      },
+      async (args) => {
+        if (!userId) {
+          return textToolResult("Sign in is required to use Overleaf tools.", true);
+        }
+        try {
+          const outcome = await callUserTool(env, userId, def.name, args);
+          return mapToolOutcome(outcome, env);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          return textToolResult(
+            `The per-user Overleaf session is temporarily unavailable (${message}). Try again shortly.`,
+            true,
+          );
+        }
+      },
+    );
+  }
+
+  return server;
+}
+
+// One stateless Streamable HTTP handler. It trusts the authInfo the OAuth layer
+// hands it; bearer-token verification happens in workers-oauth-provider.
+const mcpHandler = createMcpHandler(createServer, {
+  maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+});
+
+export { UserSession } from "./user-session";
+
+/** The verified token facts that workers-oauth-provider puts on ctx.auth. */
+interface ResourceAuth {
+  token: string;
+  audience: string;
+  scope: string[];
+  expiresAt?: number;
+  clientId: string;
+}
+
+const oauthProvider = new OAuthProvider<Env>({
+  authorizeEndpoint: "/authorize",
+  tokenEndpoint: "/oauth/token",
+  clientRegistrationEndpoint: "/oauth/register",
+
+  apiRoute: "/mcp",
+  apiHandler: {
+    fetch(request, _env, ctx) {
+      // The provider stores the users.id UUID in grant props; that is the only
+      // thing the MCP side needs to find the right Durable Object.
+      const auth = (ctx as ExecutionContext<UserPropsGrant> & { auth?: ResourceAuth }).auth;
+      const props = (ctx as ExecutionContext<UserPropsGrant>).props;
+
+      const authInfo: AuthInfo | undefined = auth
+        ? {
+            token: auth.token,
+            clientId: auth.clientId,
+            scopes: auth.scope,
+            ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {}),
+            resource: new URL(auth.audience),
+            ...(props && typeof props.userId === "string"
+              ? { extra: { userId: props.userId } }
+              : {}),
+          }
+        : undefined;
+
+      return mcpHandler.fetch(request, authInfo ? { authInfo } : {});
+    },
+  },
+
+  defaultHandler: {
+    fetch(request, env) {
+      return handleDefaultRequest(request, env);
+    },
+  },
+
+  // Every issued token is bound to this exact URL.
+  resourceMetadata: {
+    resource: runtimeEnv.MCP_RESOURCE,
+    resource_name: "overleaf-mcp",
+  },
+
+  // Let MCP clients identify themselves with a Client ID Metadata Document (an
+  // https URL client_id) instead of a manual client ID/secret.
+  clientIdMetadataDocumentEnabled: true,
+});
+
+interface UserPropsGrant {
+  userId: string;
+}
+
+export default {
+  fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    // A token minted for one origin must never be accepted on another. This
+    // also turns a stale MCP_RESOURCE into a clear error instead of confusing
+    // 401s from every client.
+    const requestOrigin = new URL(request.url).origin;
+    const resourceOrigin = new URL(env.MCP_RESOURCE).origin;
+    if (requestOrigin !== resourceOrigin) {
+      return Promise.resolve(
+        new Response(
+          `MCP_RESOURCE is ${env.MCP_RESOURCE}, but this Worker is served from ${requestOrigin}. ` +
+            `Set MCP_RESOURCE in wrangler.jsonc to ${requestOrigin}/mcp and restart or deploy again.\n`,
+          { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } },
+        ),
+      );
+    }
+    return oauthProvider.fetch(request, env, ctx);
+  },
+} satisfies ExportedHandler<Env>;

@@ -1,0 +1,155 @@
+@import "@fontsource/red-hat-display/latin-500.css";
+@import "@fontsource/commissioner/latin-400.css";
+@import "@fontsource/commissioner/latin-500.css";
+@import "@fontsource/red-hat-mono/latin-400.css";
+@import "@fontsource/red-hat-mono/latin-500.css";
+@import "tailwindcss";
+@source "../html.ts";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+@plugin "daisyui/theme" {
+  name: "minimal";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1b1b1d;
+  --color-base-200: #131315;
+  --color-base-300: #2e2d32;
+  --color-base-content: #e5e1e4;
+  --color-primary: #e4e1e6;
+  --color-primary-content: #1b1b1e;
+  --color-secondary: #2a2a2c;
+  --color-secondary-content: #e5e1e4;
+  --color-accent: #34d399;
+  --color-accent-content: #052e1e;
+  --color-neutral: #201f21;
+  --color-neutral-content: #e5e1e4;
+  --color-info: #c8c5cb;
+  --color-info-content: #1b1b1d;
+  --color-success: #34d399;
+  --color-success-content: #052e1e;
+  --color-warning: #fbbf24;
+  --color-warning-content: #2b1d00;
+  --color-error: #ffb4ab;
+  --color-error-content: #690005;
+  --radius-selector: 0.25rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.375rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@theme {
+  --font-display: "Red Hat Display", ui-sans-serif, system-ui, sans-serif;
+  --font-body: "Commissioner", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-body: 15px;
+  --text-body--line-height: 24px;
+  --text-label: 13px;
+  --text-label--line-height: 20px;
+  --text-label--letter-spacing: 0.4px;
+  --text-label--font-weight: 500;
+  --text-button: 14px;
+  --text-button--line-height: 20px;
+  --text-button--letter-spacing: 0.1px;
+  --text-button--font-weight: 500;
+  --text-title: 17px;
+  --text-title--line-height: 24px;
+  --text-title--font-weight: 500;
+  --text-card-title: 22px;
+  --text-card-title--line-height: 28px;
+  --text-card-title--letter-spacing: -0.2px;
+  --text-card-title--font-weight: 500;
+  --text-page-title: 32px;
+  --text-page-title--line-height: 40px;
+  --text-page-title--letter-spacing: -0.5px;
+  --text-page-title--font-weight: 500;
+  --text-page-title-lg: 44px;
+  --text-page-title-lg--line-height: 50px;
+  --text-page-title-lg--letter-spacing: -0.8px;
+  --text-page-title-lg--font-weight: 500;
+  --text-code: 13px;
+  --text-code--line-height: 20px;
+  --text-device-code: 36px;
+  --text-device-code--line-height: 44px;
+
+  --color-surface: #131315;
+  --color-surface-low: #1b1b1d;
+  --color-surface-lowest: #0e0e10;
+  --color-surface-container: #201f21;
+  --color-surface-high: #2a2a2c;
+  --color-surface-highest: #353437;
+  --color-outline: #2e2d32;
+  --color-ink: #e5e1e4;
+  --color-muted: #c8c5cb;
+  --color-dim: #919095;
+  --color-success: #34d399;
+  --color-success-container: #0b291e;
+  --color-on-success-container: #6ee7b7;
+  --color-warning: #fbbf24;
+  --color-warning-container: #241d0e;
+  --color-on-warning-container: #fde68a;
+  --color-error: #ffb4ab;
+  --color-error-container: #2e1517;
+  --color-on-error-container: #ffdad6;
+  --color-accent: #f5a524;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scrollbar-color: #2e2d32 #131315;
+  }
+  body {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: #f5a524;
+    color: #1b1b1e;
+  }
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+  }
+  #root {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  body > footer {
+    margin-top: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local `wrangler dev`. Never commit real secrets.
+MCP_RESOURCE=http://localhost:8787/mcp
+SOURCE_REPO_URL=https://github.com/example/overleaf-mcp-hosted
+GITHUB_CLIENT_ID=your-github-oauth-client-id
+GITHUB_CLIENT_SECRET=your-github-oauth-client-secret
+# At least 32 bytes; generate with: openssl rand -base64 48
+OVERLEAF_CREDENTIAL_KEY=replace-with-at-least-32-random-bytes
