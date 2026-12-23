@@ -21,7 +21,12 @@
 		// put MCP_RESOURCE=http://localhost:8787/mcp in .dev.vars.
 		"MCP_RESOURCE": "https://overleaf.j22.workers.dev/mcp",
 		// Public Corresponding Source offer shown in the console footer (AGPL-3.0).
-		"SOURCE_REPO_URL": "https://github.com/kshg9/overleaf-mcp"
+		"SOURCE_REPO_URL": "https://github.com/kshg9/overleaf-mcp",
+		// Require single-use expiring invite links for new accounts.
+		"INVITE_ONLY": "true",
+		"MAX_USERS": "60",
+		// GitHub username of the instance owner who can manage invites at /admin.
+		"ADMIN_GITHUB_LOGIN": "kshg9"
 	},
 	"kv_namespaces": [
 		{

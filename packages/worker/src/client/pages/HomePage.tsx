@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { apiGet, type SessionInfo } from "../api";
 import { AppShell } from "../components/layout/AppShell";
+import { Logo } from "../components/brand/Logo";
 import { EndpointCard } from "../components/EndpointCard";
 import { Alert } from "../components/ui/Alert";
 import { LinkButton } from "../components/ui/Button";
@@ -46,9 +47,12 @@ export function HomePage() {
           <>
             <section class="flex flex-col gap-6 border-b border-outline pb-8 md:pb-12">
               <div class="flex flex-col gap-3">
-                <span class="font-mono text-label uppercase tracking-wide text-dim">
-                  Cloudflare Workers · MCP Bridge
-                </span>
+                <div class="flex items-center gap-3">
+                  <Logo class="h-10 w-10 shrink-0" />
+                  <span class="font-mono text-label uppercase tracking-wide text-dim">
+                    Cloudflare Workers · MCP Bridge
+                  </span>
+                </div>
                 <h1 class="max-w-2xl text-balance font-display text-page-title font-medium tracking-tight text-ink md:text-page-title-lg">
                   Use Overleaf from your MCP client with one shared URL
                 </h1>

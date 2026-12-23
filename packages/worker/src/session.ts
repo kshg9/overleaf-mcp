@@ -42,12 +42,12 @@ export async function getSessionUser(request: Request, env: Env): Promise<User |
   if (!token) return null;
   const tokenHash = await sha256Hex(token);
   const row = await env.DB.prepare(
-    `SELECT u.id, u.login, u.email
+    `SELECT u.id, u.github_id, u.login, u.email
        FROM console_sessions s
        JOIN users u ON u.id = s.user_id
       WHERE s.token_hash = ? AND s.expires_at > ?`,
   )
     .bind(tokenHash, new Date().toISOString())
-    .first<{ id: string; login: string; email: string | null }>();
-  return row ? { id: row.id, login: row.login, email: row.email } : null;
+    .first<{ id: string; github_id: string | null; login: string; email: string | null }>();
+  return row ? { id: row.id, githubId: row.github_id, login: row.login, email: row.email } : null;
 }

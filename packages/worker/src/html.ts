@@ -35,6 +35,7 @@ function renderDocument(options: {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.title)}</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cpath d='M200 0H824C934 0 1024 90 1024 200V824C1024 934 934 1024 824 1024H200C90 1024 0 934 0 824V200C0 90 90 0 200 0Z' fill='%230d1117'/%3E%3Cpath d='M200 4H824C932 4 1020 92 1020 200V824C1020 932 932 1020 824 1020H200C92 1020 4 932 4 824V200C4 92 92 4 200 4Z' fill='none' stroke='%232a303a' stroke-width='8'/%3E%3Cg fill='%23e8ecf4'%3E%3Cpath fill-rule='evenodd' d='M150 328H368V732H150ZM224 402V658H294V402Z'/%3E%3Cpath d='M432 328H798V625H724V402H652V625H578V402H506V732H432Z'/%3E%3C/g%3E%3Crect x='696' y='658' width='176' height='74' fill='%232bc48f'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/assets/app.css?v=4">
 </head>
 <body class="bg-surface text-ink antialiased">

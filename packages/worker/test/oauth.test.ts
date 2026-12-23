@@ -565,7 +565,7 @@ describe("console sign-in via GitHub", () => {
       mcpResource: string;
     }>(jar, "/api/console");
     expect(consoleApi.status).toBe(200);
-    expect(consoleInfo.user).toEqual({ login: "grace", email: "grace@example.com" });
+    expect(consoleInfo.user).toEqual({ login: "grace", email: "grace@example.com", isAdmin: false });
     expect(consoleInfo.connection).toEqual({ state: "none" });
     expect(consoleInfo.mcpResource).toBe(`${BASE}/mcp`);
 

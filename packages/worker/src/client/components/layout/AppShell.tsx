@@ -4,7 +4,7 @@ import { AppHeader } from "./AppHeader";
 
 export function AppShell(props: {
   user?: User | null;
-  active?: "overview" | "console";
+  active?: "overview" | "console" | "admin";
   children?: JSX.Element;
 }) {
   return (

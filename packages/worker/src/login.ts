@@ -13,9 +13,10 @@ import {
   fetchGitHubProfile,
   isGitHubConfigured,
 } from "./providers";
+import { isAdminIdentity, isInviteOnly, maxUsersLimit } from "./invites";
 import { clientIp, allowRate } from "./rateLimit";
 import { createSession, sessionCookie } from "./session";
-import { upsertUser } from "./users";
+import { signInOrRegisterUser } from "./users";
 
 const LOGIN_STATE_COOKIE = "overleaf_mcp_login_state";
 const LOGIN_TTL_SECONDS = 10 * 60;
@@ -23,6 +24,7 @@ const LOGIN_TTL_SECONDS = 10 * 60;
 interface ConsoleLoginRecord {
   verifier: string;
   next: string;
+  invite?: string;
 }
 
 /** Only allow redirects back to a local path or /authorize query on this site. */
@@ -41,10 +43,12 @@ export async function startConsoleLogin(request: Request, env: Env): Promise<Res
   if (!(await allowRate(env.DB, `login-start:${clientIp(request)}`, 30, 600))) {
     return errorPage(env, "Too many requests", "Too many sign-in attempts. Wait a few minutes and try again.", 429);
   }
-  const next = safeNextPath(new URL(request.url).searchParams.get("next"), "/console");
+  const url = new URL(request.url);
+  const next = safeNextPath(url.searchParams.get("next"), "/console");
+  const invite = url.searchParams.get("invite")?.trim() || undefined;
   const state = randomToken(16);
   const verifier = randomToken(32);
-  const record: ConsoleLoginRecord = { verifier, next };
+  const record: ConsoleLoginRecord = { verifier, next, ...(invite ? { invite } : {}) };
   await env.OAUTH_KV.put(`console-login:${state}`, JSON.stringify(record), {
     expirationTtl: LOGIN_TTL_SECONDS,
   });
@@ -86,7 +90,11 @@ export async function finishConsoleLogin(request: Request, env: Env): Promise<Re
     if (typeof parsed.verifier !== "string" || typeof parsed.next !== "string") {
       throw new Error("Invalid login record");
     }
-    record = { verifier: parsed.verifier, next: parsed.next };
+    record = {
+      verifier: parsed.verifier,
+      next: parsed.next,
+      ...(typeof parsed.invite === "string" && parsed.invite ? { invite: parsed.invite } : {}),
+    };
   } catch {
     return errorPage(env, "Sign-in failed", "The sign-in state was invalid. Start again.");
   }
@@ -107,8 +115,18 @@ export async function finishConsoleLogin(request: Request, env: Env): Promise<Re
       codeVerifier: record.verifier,
     });
     const profile = await fetchGitHubProfile(accessToken);
-    const user = await upsertUser(env.DB, profile);
-    const sessionToken = await createSession(env.DB, user.id);
+    const result = await signInOrRegisterUser(env.DB, profile, {
+      inviteOnly: isInviteOnly(env),
+      inviteToken: record.invite,
+      maxUsers: maxUsersLimit(env),
+      isAdmin: isAdminIdentity(profile, env),
+    });
+    if (!result.ok) {
+      const response = errorPage(env, "Invite required", result.error, 403);
+      response.headers.append("Set-Cookie", clearStateCookie);
+      return response;
+    }
+    const sessionToken = await createSession(env.DB, result.user.id);
 
     const headers = new Headers();
     headers.append("Set-Cookie", clearStateCookie);

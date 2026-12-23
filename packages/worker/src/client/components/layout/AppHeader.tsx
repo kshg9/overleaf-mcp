@@ -1,11 +1,12 @@
 import { createSignal } from "solid-js";
 import { apiPost, type User } from "../../api";
 import { cx } from "../../utils/cx";
+import { Logo } from "../brand/Logo";
 import { Button } from "../ui/Button";
 
 export function AppHeader(props: {
   user?: User | null;
-  active?: "overview" | "console";
+  active?: "overview" | "console" | "admin";
 }) {
   const [busy, setBusy] = createSignal(false);
 
@@ -33,7 +34,7 @@ export function AppHeader(props: {
           href="/"
           class="inline-flex min-w-0 items-center gap-2 rounded text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
         >
-          <span class="h-2 w-2 shrink-0 rounded-sm bg-primary" aria-hidden="true" />
+          <Logo class="h-7 w-7 shrink-0 rounded" aria-hidden="true" />
           <span class="truncate text-body font-medium">overleaf-mcp</span>
         </a>
         <nav aria-label="Primary navigation" class="flex shrink-0 items-center gap-3 sm:gap-4">
@@ -57,6 +58,15 @@ export function AppHeader(props: {
               >
                 Console
               </a>
+              {props.user.isAdmin ? (
+                <a
+                  href="/admin/invites"
+                  aria-current={props.active === "admin" ? "page" : undefined}
+                  class={linkClass(props.active === "admin")}
+                >
+                  Invites
+                </a>
+              ) : null}
               <Button variant="ghost" size="sm" loading={busy()} onClick={logout}>
                 Sign out
               </Button>

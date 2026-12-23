@@ -16,7 +16,11 @@ export function LoginPage() {
 
   const params = new URLSearchParams(window.location.search);
   const next = safeLocalNext(params.get("next"), "/console");
+  const invite = params.get("invite")?.trim() ?? "";
   const error = params.get("error");
+  const githubHref = `/login/github?next=${encodeURIComponent(next)}${
+    invite ? `&invite=${encodeURIComponent(invite)}` : ""
+  }`;
 
   return (
     <AppShell user={session()?.user ?? null}>
@@ -33,6 +37,12 @@ export function LoginPage() {
           <Card class="max-w-xl">
             <Show when={error}>
               <Alert variant="error">{error}</Alert>
+            </Show>
+            <Show when={invite && !info().user}>
+              <Alert variant="info">
+                Invite link ready. Sign in with GitHub to activate your account (this link expires
+                once used).
+              </Alert>
             </Show>
             <p class="text-pretty text-body text-muted">
               Sign in to identify your account before connecting Overleaf and authorizing MCP
@@ -51,7 +61,7 @@ export function LoginPage() {
                   }
                 >
                   <LinkButton
-                    href={`/login/github?next=${encodeURIComponent(next)}`}
+                    href={githubHref}
                     rel="external"
                     class="w-full"
                   >
@@ -70,7 +80,7 @@ export function LoginPage() {
               <div class="flex flex-wrap gap-2">
                 <LinkButton href="/console">Open console</LinkButton>
                 <LinkButton
-                  href={`/login/github?next=${encodeURIComponent(next)}`}
+                  href={githubHref}
                   rel="external"
                   variant="secondary"
                 >

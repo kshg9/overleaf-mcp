@@ -3,6 +3,35 @@
 export interface User {
   login: string;
   email: string | null;
+  isAdmin?: boolean;
+}
+
+export interface AdminInvite {
+  id: string;
+  label: string;
+  token: string | null;
+  maxUses: number | null;
+  uses: number;
+  status: "active" | "redeemed" | "expired";
+  createdAt: string;
+  expiresAt: string | null;
+  usedAt: string | null;
+}
+
+export interface AdminUser {
+  id: string;
+  login: string;
+  email: string | null;
+  createdAt: string;
+}
+
+export interface AdminInvitesData {
+  user: User & { id: string };
+  origin: string;
+  inviteOnly: boolean;
+  maxUsers: number | null;
+  invites: AdminInvite[];
+  users: AdminUser[];
 }
 
 export interface ConnectionStatus {

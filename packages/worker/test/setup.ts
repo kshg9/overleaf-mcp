@@ -9,9 +9,11 @@ beforeEach(async () => {
   await applyD1Migrations(env.DB, migrations);
   // Miniflare keeps local D1 state between tests in a file, so start each test
   // with empty application tables (children before users for the FKs).
+  await env.DB.prepare("DELETE FROM invites").run();
   await env.DB.prepare("DELETE FROM consent_transactions").run();
   await env.DB.prepare("DELETE FROM overleaf_connections").run();
   await env.DB.prepare("DELETE FROM console_sessions").run();
   await env.DB.prepare("DELETE FROM rate_limits").run();
+  await env.DB.prepare("DELETE FROM invites").run();
   await env.DB.prepare("DELETE FROM users").run();
 });

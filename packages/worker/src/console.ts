@@ -13,6 +13,7 @@ import {
   validateAndEncryptCookie,
 } from "./credentials";
 import { spaResponse } from "./html";
+import { isAdminUser } from "./invites";
 import { jsonResponse, redirectResponse } from "./responses";
 import { isGitHubConfigured } from "./providers";
 import { allowRate } from "./rateLimit";
@@ -68,7 +69,7 @@ export async function handleConnectShell(request: Request, env: Env): Promise<Re
 export async function handleSessionApi(request: Request, env: Env): Promise<Response> {
   const user = await getSessionUser(request, env);
   return jsonResponse({
-    user: user ? { login: user.login, email: user.email } : null,
+    user: user ? { login: user.login, email: user.email, isAdmin: isAdminUser(user, env) } : null,
     githubConfigured: isGitHubConfigured(env),
     mcpResource: env.MCP_RESOURCE,
   });
@@ -80,7 +81,7 @@ export async function handleConsoleApi(request: Request, env: Env): Promise<Resp
   if (!user) return unauthorized();
   const connection = await getConnectionStatus(env.DB, user.id);
   return jsonResponse({
-    user: { login: user.login, email: user.email },
+    user: { login: user.login, email: user.email, isAdmin: isAdminUser(user, env) },
     connection,
     mcpResource: env.MCP_RESOURCE,
   });

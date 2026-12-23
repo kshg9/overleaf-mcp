@@ -15,6 +15,7 @@ import {
 import { z } from "zod";
 import { handleDefaultRequest } from "./router";
 import { callUserTool, type ToolCallOutcome } from "./user-session-runtime";
+import { userExists } from "./users";
 
 // cloudflare:workers types env as Cloudflare.Env; at runtime it is our Env
 // (including the OAUTH_PROVIDER helper injected by the OAuth layer).
@@ -123,11 +124,30 @@ const oauthProvider = new OAuthProvider<Env>({
 
   apiRoute: "/mcp",
   apiHandler: {
-    fetch(request, _env, ctx) {
+    async fetch(request, env, ctx) {
       // The provider stores the users.id UUID in grant props; that is the only
       // thing the MCP side needs to find the right Durable Object.
       const auth = (ctx as ExecutionContext<UserPropsGrant> & { auth?: ResourceAuth }).auth;
       const props = (ctx as ExecutionContext<UserPropsGrant>).props;
+
+      if (props && typeof props.userId === "string") {
+        const active = await userExists(env.DB, props.userId);
+        if (!active) {
+          return new Response(
+            JSON.stringify({
+              error: "invalid_token",
+              error_description: "Account access has been revoked.",
+            }),
+            {
+              status: 401,
+              headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "no-store",
+              },
+            },
+          );
+        }
+      }
 
       const authInfo: AuthInfo | undefined = auth
         ? {

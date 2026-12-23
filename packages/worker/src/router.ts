@@ -1,6 +1,13 @@
 // Every route except /mcp and the OAuth provider's own endpoints (/oauth/*,
 // /.well-known/*). Page routes serve the SolidJS shell; /api/* serves JSON.
 
+import {
+  handleAdminInviteRevokeApi,
+  handleAdminInvitesCreateApi,
+  handleAdminInvitesListApi,
+  handleAdminInvitesShell,
+  handleAdminUserRevokeApi,
+} from "./admin";
 import { handleAuthorizeApi, handleAuthorizePost } from "./authorize";
 import {
   handleConnectManualApi,
@@ -14,7 +21,7 @@ import {
   handleSessionApi,
 } from "./console";
 import { errorPage, spaResponse } from "./html";
-import { jsonResponse, textResponse } from "./responses";
+import { jsonResponse, redirectResponse, textResponse } from "./responses";
 import { finishConsoleLogin, startConsoleLogin } from "./login";
 
 function methodNotAllowed(allow: string): Response {
@@ -44,6 +51,14 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
   if (pathname === "/healthz") {
     if (method !== "GET") return methodNotAllowed("GET");
     return textResponse("ok\n");
+  }
+
+  // Short invite links: /invite/<token> -> /login?invite=<token>
+  const inviteMatch = /^\/invite\/([^/]+)$/.exec(pathname);
+  if (inviteMatch) {
+    if (method !== "GET") return methodNotAllowed("GET");
+    const token = decodeURIComponent(inviteMatch[1]!);
+    return redirectResponse(`/login?invite=${encodeURIComponent(token)}`);
   }
 
   // Console sign-in.
@@ -76,6 +91,10 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
     if (method !== "GET") return methodNotAllowed("GET");
     return handleConnectShell(request, env);
   }
+  if (pathname === "/admin" || pathname === "/admin/invites") {
+    if (method !== "GET") return methodNotAllowed("GET");
+    return handleAdminInvitesShell(request, env);
+  }
 
   // JSON API used by the SolidJS client.
   if (pathname === "/api/session") {
@@ -101,6 +120,21 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
   if (pathname === "/api/logout") {
     if (method !== "POST") return methodNotAllowed("POST");
     return handleLogoutApi(request, env);
+  }
+  if (pathname === "/api/admin/invites") {
+    if (method === "GET") return handleAdminInvitesListApi(request, env);
+    if (method === "POST") return handleAdminInvitesCreateApi(request, env);
+    return methodNotAllowed("GET, POST");
+  }
+  const adminRevokeMatch = /^\/api\/admin\/invites\/([^/]+)\/revoke$/.exec(pathname);
+  if (adminRevokeMatch) {
+    if (method !== "POST") return methodNotAllowed("POST");
+    return handleAdminInviteRevokeApi(request, env, decodeURIComponent(adminRevokeMatch[1]!));
+  }
+  const adminRevokeUserMatch = /^\/api\/admin\/users\/([^/]+)\/revoke$/.exec(pathname);
+  if (adminRevokeUserMatch) {
+    if (method !== "POST") return methodNotAllowed("POST");
+    return handleAdminUserRevokeApi(request, env, decodeURIComponent(adminRevokeUserMatch[1]!));
   }
   if (pathname.startsWith("/api/")) {
     return jsonResponse({ error: "not_found", message: "Unknown API route." }, 404);

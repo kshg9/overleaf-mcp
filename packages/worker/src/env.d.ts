@@ -16,6 +16,14 @@ interface BaseEnv {
   GITHUB_CLIENT_SECRET?: string;
   /** Secret used to derive the AES-GCM key for stored Overleaf credentials (>= 32 bytes). */
   OVERLEAF_CREDENTIAL_KEY?: string;
+  /** Set to "true" to require a single-use invite link for new accounts. */
+  INVITE_ONLY?: string;
+  /** Optional hard cap on total users allowed to activate via invites. */
+  MAX_USERS?: string;
+  /** GitHub username (login) of the instance owner who gets /admin access. */
+  ADMIN_GITHUB_LOGIN?: string;
+  /** Optional numeric GitHub user ID of the instance owner (takes precedence over login). */
+  ADMIN_GITHUB_ID?: string;
 }
 
 declare global {

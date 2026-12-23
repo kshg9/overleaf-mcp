@@ -1,6 +1,7 @@
 import { render } from "@solidjs/web";
 import { createRouter } from "@solidjs/router";
 import "./index.css";
+import { AdminInvitesPage } from "./pages/AdminInvitesPage";
 import { AuthorizePage } from "./pages/AuthorizePage";
 import { ConnectPage } from "./pages/ConnectPage";
 import { ConsolePage } from "./pages/ConsolePage";
@@ -14,6 +15,8 @@ const Router = createRouter({
     { path: "/login", component: LoginPage },
     { path: "/console", component: ConsolePage },
     { path: "/console/connect", component: ConnectPage },
+    { path: "/admin", component: AdminInvitesPage },
+    { path: "/admin/invites", component: AdminInvitesPage },
     { path: "/authorize", component: AuthorizePage },
     { path: "*404", component: NotFoundPage },
   ],
