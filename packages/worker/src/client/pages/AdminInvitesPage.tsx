@@ -155,7 +155,7 @@ export function AdminInvitesPage() {
                       type="text"
                       value={label()}
                       onInput={(e) => setLabel(e.currentTarget.value)}
-                      placeholder="e.g. Alex — Thesis"
+                      placeholder="e.g. Alex · Thesis"
                       class="w-full rounded border border-outline bg-surface-lowest px-3 py-2 text-body text-ink placeholder:text-dim focus:border-primary focus:outline-none"
                     />
                   </label>

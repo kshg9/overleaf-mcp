@@ -46,7 +46,7 @@ export async function handleAdminInvitesShell(request: Request, env: Env): Promi
   if (!isAdminIdentity(user, env)) {
     return errorPage(env, "Access denied", "Only the instance owner can access invite management.", 403);
   }
-  return spaResponse(env, "Admin — Invite links");
+  return spaResponse(env, "Admin · Invite links · overleaf-mcp");
 }
 
 /** GET /api/admin/invites: list issued invite links and registered users. */

@@ -40,8 +40,8 @@ export function LoginPage() {
             </Show>
             <Show when={invite && !info().user}>
               <Alert variant="info">
-                Invite link ready. Sign in with GitHub to activate your account (this link expires
-                once used).
+                Invite link ready. Sign in with GitHub to activate your account (invite access will
+                be applied when you sign in).
               </Alert>
             </Show>
             <p class="text-pretty text-body text-muted">

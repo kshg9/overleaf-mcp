@@ -46,13 +46,13 @@ export function handleHomeShell(_request: Request, env: Env): Response {
 }
 
 export function handleLoginShell(_request: Request, env: Env): Response {
-  return spaResponse(env, "Sign in");
+  return spaResponse(env, "Sign in · overleaf-mcp");
 }
 
 export async function handleConsoleShell(request: Request, env: Env): Promise<Response> {
   const user = await getSessionUser(request, env);
   if (!user) return redirectResponse("/login?next=%2Fconsole");
-  return spaResponse(env, "Console");
+  return spaResponse(env, "Console · overleaf-mcp");
 }
 
 export async function handleConnectShell(request: Request, env: Env): Promise<Response> {
@@ -62,7 +62,7 @@ export async function handleConnectShell(request: Request, env: Env): Promise<Re
     const back = `${url.pathname}${url.search}`;
     return redirectResponse(`/login?next=${encodeURIComponent(back)}`);
   }
-  return spaResponse(env, "Connect Overleaf");
+  return spaResponse(env, "Connect Overleaf · overleaf-mcp");
 }
 
 /** GET /api/session: public session summary for the landing and login pages. */

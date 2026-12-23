@@ -77,7 +77,7 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
 
   // OAuth consent page (MCP clients are sent here by workers-oauth-provider).
   if (pathname === "/authorize") {
-    if (method === "GET") return spaResponse(env, "Authorize");
+    if (method === "GET") return spaResponse(env, "Authorize · overleaf-mcp");
     if (method === "POST") return handleAuthorizePost(request, env);
     return methodNotAllowed("GET, POST");
   }
