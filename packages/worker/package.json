@@ -19,7 +19,7 @@
     "@fontsource/red-hat-display": "^5.3.1",
     "@fontsource/red-hat-mono": "^5.3.1",
     "@modelcontextprotocol/server": "2.6.0",
-    "@overleaf-mcp/core": "0.1.0",
+    "@overleaf-mcp/core": "workspace:*",
     "@solidjs/router": "^2.0.1",
     "@solidjs/web": "^2.0.6",
     "solid-js": "^2.0.6",

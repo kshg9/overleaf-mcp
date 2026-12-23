@@ -8,18 +8,15 @@
   "engines": {
     "node": ">=22"
   },
-  "workspaces": [
-    "packages/core",
-    "packages/worker"
-  ],
+  "packageManager": "pnpm@12.9.0",
   "scripts": {
-    "build": "npm run build -w @overleaf-mcp/core && npm run build -w @overleaf-mcp/worker",
-    "dev": "npm run build && npm run dev -w @overleaf-mcp/worker",
-    "deploy": "npm run build && npm run deploy -w @overleaf-mcp/worker",
-    "deploy:dry-run": "npm run build && npm run deploy:dry-run -w @overleaf-mcp/worker",
-    "typecheck": "npm run build -w @overleaf-mcp/core && npm run typecheck -w @overleaf-mcp/core && npm run typecheck -w @overleaf-mcp/worker",
-    "test": "npm run build && npm run test -w @overleaf-mcp/core && npm run test -w @overleaf-mcp/worker",
-    "check": "npm run typecheck && npm run test"
+    "build": "pnpm --filter @overleaf-mcp/core build && pnpm --filter @overleaf-mcp/worker build",
+    "dev": "pnpm run build && pnpm --filter @overleaf-mcp/worker dev",
+    "deploy": "pnpm run build && pnpm --filter @overleaf-mcp/worker deploy",
+    "deploy:dry-run": "pnpm run build && pnpm --filter @overleaf-mcp/worker deploy:dry-run",
+    "typecheck": "pnpm --filter @overleaf-mcp/core build && pnpm --filter @overleaf-mcp/core typecheck && pnpm --filter @overleaf-mcp/worker typecheck",
+    "test": "pnpm run build && pnpm --filter @overleaf-mcp/core test && pnpm --filter @overleaf-mcp/worker test",
+    "check": "pnpm run typecheck && pnpm run test"
   },
   "devDependencies": {
     "typescript": "5.9.3"
