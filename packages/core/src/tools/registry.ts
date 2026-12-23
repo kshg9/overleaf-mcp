@@ -82,5 +82,10 @@ export async function executeTool(
       isError: true,
     };
   }
-  return def.handler(ctx, parsed.data as never);
+  ctx.beginActivity();
+  try {
+    return await def.handler(ctx, parsed.data as never);
+  } finally {
+    ctx.endActivity();
+  }
 }

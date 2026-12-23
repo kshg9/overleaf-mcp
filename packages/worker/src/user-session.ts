@@ -29,6 +29,11 @@ export type ToolCallOutcome =
   | { ok: true; result: ToolResponse }
   | { ok: false; code: ToolCallErrorCode; message: string };
 
+// Drop the Overleaf WebSocket and stop heartbeats after 5 minutes without a
+// tool call so idle per-user Durable Objects can hibernate instead of staying
+// awake indefinitely. The next tool call reconnects transparently.
+const SOCKET_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+
 export class UserSession extends DurableObject<Env> {
   private context: SessionContext | null = null;
   private contextUserId: string | null = null;
@@ -47,6 +52,7 @@ export class UserSession extends DurableObject<Env> {
       persistCookie: (cookie) => persistRotatedCookie(env, userId, cookie),
       markNeedsReauth: (reason) => markNeedsReauth(env.DB, userId, reason),
       connectionSummary: () => connectionSummaryForUser(env.DB, userId),
+      idleTimeoutMs: SOCKET_IDLE_TIMEOUT_MS,
     });
     return this.context;
   }

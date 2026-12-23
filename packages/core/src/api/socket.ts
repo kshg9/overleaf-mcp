@@ -10,7 +10,12 @@
 //   0 disconnect | 1 connect | 2 heartbeat | 3 message | 4 json
 //   5 event { name, args } | 6 ack `:::<id>+<json>` | 7 error
 
-import { OverleafApiError, OverleafAuthError } from "./errors.js";
+import {
+  OverleafApiError,
+  OverleafAuthError,
+  OverleafUnavailableError,
+  isSessionLevelError,
+} from "./errors.js";
 import type { Identity } from "../session/identity.js";
 import type { ProjectEntity } from "./projectTypes.js";
 import type { FetchLike } from "../util/fetch.js";
@@ -63,15 +68,11 @@ export interface SocketConfig {
   log?: Logger;
 }
 
-interface PendingJoin {
-  resolve: () => void;
-  reject: (err: Error) => void;
-}
-
 export class OverleafSocket {
   private ws: RawSocket | null = null;
   private nextAckId = 1;
   private pending = new Map<number, PendingAck>();
+  private pendingConnectReject: ((err: Error) => void) | null = null;
   private listeners = new Map<string, EventListener[]>();
   private heartbeatInterval = 60_000;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -109,9 +110,19 @@ export class OverleafSocket {
       }
       throw new OverleafAuthError(`Socket.IO handshake returned ${hsRes.status} -> ${loc}`);
     }
-    if (hsRes.status !== 200) {
+    if (hsRes.status === 401 || hsRes.status === 403) {
       const body = await hsRes.text().catch(() => "");
       throw new OverleafAuthError(`Socket.IO handshake returned ${hsRes.status}: ${body.slice(0, 200)}`);
+    }
+    if (hsRes.status === 429 || hsRes.status >= 500) {
+      const body = await hsRes.text().catch(() => "");
+      throw new OverleafUnavailableError(
+        `Socket.IO handshake returned HTTP ${hsRes.status}${body ? `: ${body.slice(0, 200)}` : ""}`,
+      );
+    }
+    if (hsRes.status !== 200) {
+      const body = await hsRes.text().catch(() => "");
+      throw new OverleafApiError(hsRes.status, body, "Socket.IO handshake failed");
     }
     const hsBody = await hsRes.text();
     const [sid, hbStr, , transports] = hsBody.split(":");
@@ -124,8 +135,10 @@ export class OverleafSocket {
     // upgrade MUST land on the same backend (it carries the in-memory sid),
     // so extract any Set-Cookie from the handshake and merge it into the
     // Cookie header we send on the upgrade.
+    // Workers fetch() requires http(s):// with an Upgrade: websocket header
+    // (raw ws(s):// schemes are rejected by the Fetch API).
     const upgradeCookie = mergeSetCookies(this.identity.cookie, hsRes.headers);
-    const wsUrl = `${base.replace(/^http/, "ws")}/socket.io/1/websocket/${sid}`;
+    const wsUrl = `${base}/socket.io/1/websocket/${sid}`;
     let upgradeRes: Response;
     try {
       upgradeRes = await this.cfg.fetch(wsUrl, {
@@ -138,15 +151,24 @@ export class OverleafSocket {
         },
       });
     } catch (err) {
+      if (isSessionLevelError(err)) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       throw new OverleafApiError(0, "", `WebSocket upgrade request failed: ${msg}`);
     }
     if (upgradeRes.status >= 300 && upgradeRes.status < 400) {
       throw new OverleafAuthError(`WebSocket upgrade redirected (HTTP ${upgradeRes.status}) — session expired`);
     }
+    if (upgradeRes.status === 401 || upgradeRes.status === 403) {
+      const body = await upgradeRes.text().catch(() => "");
+      throw new OverleafAuthError(
+        `WebSocket upgrade rejected (HTTP ${upgradeRes.status})${body ? `: ${body.slice(0, 200)}` : ""}`,
+      );
+    }
     const raw = (upgradeRes as unknown as { webSocket?: RawSocket }).webSocket;
     if (!raw) {
-      throw new OverleafApiError(0, `HTTP ${upgradeRes.status}`, "WebSocket upgrade failed: response had no webSocket");
+      const body = await upgradeRes.text().catch(() => "");
+      const detail = body ? `HTTP ${upgradeRes.status}: ${body.slice(0, 200)}` : `HTTP ${upgradeRes.status}`;
+      throw new OverleafApiError(upgradeRes.status, detail, "WebSocket upgrade failed: response had no webSocket");
     }
     raw.accept?.();
     this.ws = raw;
@@ -173,6 +195,7 @@ export class OverleafSocket {
         clearTimeout(settleTimer);
         if (fallbackTimer) clearTimeout(fallbackTimer);
         this.off("joinProjectResponse", once);
+        this.pendingConnectReject = null;
       };
       const finish = (err?: Error) => {
         if (settled) return;
@@ -181,6 +204,7 @@ export class OverleafSocket {
         if (err) reject(err);
         else resolve();
       };
+      this.pendingConnectReject = (err) => finish(err);
       const settleTimer = setTimeout(
         () => finish(new OverleafApiError(0, "", `WebSocket upgrade did not complete within ${timeoutMs}ms`)),
         timeoutMs,
@@ -227,9 +251,11 @@ export class OverleafSocket {
     this.closed = true;
     const r = reason ?? "";
     this.log.warn(`socket closed code=${code ?? "?"} reason=${r}`);
+    const err = new Error(`socket closed (${code ?? "?"}) ${r}`);
+    this.pendingConnectReject?.(err);
     for (const [, p] of this.pending) {
       clearTimeout(p.timer);
-      p.reject(new Error(`socket closed (${code ?? "?"}) ${r}`));
+      p.reject(err);
     }
     this.pending.clear();
   }
@@ -266,6 +292,7 @@ export class OverleafSocket {
       case "0": // disconnect
         this.log.warn("server sent disconnect frame");
         this.closed = true;
+        this.pendingConnectReject?.(new Error("server sent disconnect frame"));
         try {
           this.ws?.close();
         } catch {
@@ -339,6 +366,7 @@ export class OverleafSocket {
         // OverleafAuthError so the reconnect/reauth wrapper picks them up.
         this.log.error("server error frame, treating as auth-recoverable", data);
         const authErr = new OverleafAuthError(`server error frame: ${data}`);
+        this.pendingConnectReject?.(authErr);
         for (const [, p] of this.pending) {
           clearTimeout(p.timer);
           p.reject(authErr);

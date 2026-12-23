@@ -15,6 +15,15 @@ describe("mergeSetCookies (WS upgrade)", () => {
     const headers = new Headers({ "set-cookie": "overleaf.sid=abc; path=/" });
     expect(mergeSetCookies("overleaf.sid=abc", headers)).toBe("overleaf.sid=abc");
   });
+
+  it("overwrites stale transient load-balancer cookies such as GCLB", () => {
+    const headers = new Headers();
+    headers.append("set-cookie", "GCLB=fresh456; path=/; HttpOnly");
+    headers.append("set-cookie", "overleaf.sid=ignored; path=/");
+    expect(mergeSetCookies("overleaf.sid=abc; GCLB=stale123", headers)).toBe(
+      "overleaf.sid=abc; GCLB=fresh456",
+    );
+  });
 });
 
 describe("updateCookieJar (persisted session cookies)", () => {

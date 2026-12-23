@@ -286,7 +286,7 @@ export function projectFilesTools(): ToolDefinition[] {
             if (entity.id === ap.rootDocId) return fail(`'${a.path}' is the project's main document; set another root doc first.`);
             const res = await olDelete(ctx, `project/${ap.projectId}/${entity.kind}/${entity.id}`);
             await expectOk(res, `DELETE /${entity.kind}/${entity.id}`);
-            removeEntity(ap, entity.id);
+            for (const docId of removeEntity(ap, entity.id)) ctx.dropDoc(docId);
             return {
               content: [{ type: "text", text: `Deleted ${entity.kind} '${a.path}'.` }],
               structuredContent: { path: a.path, id: entity.id, kind: entity.kind, deleted: true },

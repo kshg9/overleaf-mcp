@@ -13,35 +13,53 @@ function cookieName(pair: string): string {
   return eq > 0 ? first.slice(0, eq) : "";
 }
 
+// Transient load-balancer cookies must never be persisted in the stored
+// Overleaf session jar; they are only merged into the socket upgrade header
+// (and overwritten there so a stale GCLB from the stored cookie cannot pin the
+// WS upgrade to the wrong backend).
+const TRANSIENT_COOKIE = /^(gclb|awsalb|awsalbcors|__cf_bm)$/i;
+
 /**
- * Merge cookies from a response into an existing Cookie header by ADDING names
- * that are not already present. Used for the WebSocket upgrade: the Overleaf
- * SaaS load balancer sets a `GCLB` cookie on the handshake response and the WS
- * upgrade must hit the same backend (in-memory sid), so we carry it along.
+ * Merge cookies from a response into an existing Cookie header. Adds names not
+ * already present and overwrites transient load-balancer cookies (such as
+ * `GCLB`) so the WebSocket upgrade lands on the same backend as the handshake.
  */
 export function mergeSetCookies(existing: string, responseHeaders: Headers): string {
   const raw = parseSetCookieHeaders(responseHeaders);
-  const existingNames = new Set(
-    existing
-      .split(";")
-      .map((p) => p.split("=")[0]?.trim().toLowerCase() ?? "")
-      .filter(Boolean),
-  );
-  const adds: string[] = [];
+  if (!raw.length) return existing;
+  const entries: Array<{ lower: string; pair: string }> = [];
+  const indexByLower = new Map<string, number>();
+  for (const part of existing.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const name = cookieName(trimmed);
+    const lower = name.toLowerCase();
+    if (lower && !indexByLower.has(lower)) {
+      indexByLower.set(lower, entries.length);
+    }
+    entries.push({ lower, pair: trimmed });
+  }
+  let changed = false;
   for (const sc of raw) {
     const first = sc.split(";")[0]?.trim() ?? "";
     const name = cookieName(first);
-    if (!name || existingNames.has(name.toLowerCase())) continue;
-    adds.push(first);
-    existingNames.add(name.toLowerCase());
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    const existingIdx = indexByLower.get(lower);
+    if (existingIdx !== undefined) {
+      if (TRANSIENT_COOKIE.test(name) && entries[existingIdx]!.pair !== first) {
+        entries[existingIdx] = { lower, pair: first };
+        changed = true;
+      }
+      continue;
+    }
+    indexByLower.set(lower, entries.length);
+    entries.push({ lower, pair: first });
+    changed = true;
   }
-  if (!adds.length) return existing;
-  return existing ? `${existing}; ${adds.join("; ")}` : adds.join("; ");
+  if (!changed) return existing;
+  return entries.map((e) => e.pair).join("; ");
 }
-
-// Transient load-balancer cookies must never be persisted in the stored
-// Overleaf session jar; they are only merged into the socket upgrade header.
-const TRANSIENT_COOKIE = /^(gclb|awsalb|awsalbcors|__cf_bm)$/i;
 
 /**
  * Update cookie values that already exist in the stored session jar using

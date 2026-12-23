@@ -53,6 +53,12 @@ export interface SessionHooks {
   markNeedsReauth(reason: string): Promise<void>;
   /** Lightweight (no decryption) connection info for ping/status. */
   connectionSummary(): Promise<ConnectionSummary>;
+  /**
+   * Disconnect the Overleaf WebSocket and clear cached project/doc state after
+   * this many milliseconds of inactivity. 0 (default) disables auto-disconnect.
+   * Set in the Durable Object so idle sessions stop heartbeating and can sleep.
+   */
+  idleTimeoutMs?: number;
   /** Injectable fetch for tests. */
   fetch?: FetchLike;
   log?: Logger;
@@ -82,8 +88,44 @@ export class SessionContext implements ProjectSession {
   private hiddenLock: SerialQueue = new SerialQueue();
   private watchedSockets = new WeakSet<object>();
   private reauthMarked = false;
+  private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeCalls = 0;
 
   constructor(readonly hooks: SessionHooks) {}
+
+  private get idleTimeoutMs(): number {
+    return this.hooks.idleTimeoutMs ?? 0;
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+  }
+
+  private scheduleIdleDisconnect(): void {
+    this.clearIdleTimer();
+    if (this.idleTimeoutMs <= 0 || this.activeCalls > 0 || !this.socket) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null;
+      if (this.activeCalls > 0 || !this.socket) return;
+      this.log.info(`closing idle Overleaf session after ${this.idleTimeoutMs}ms`);
+      this.closeProject();
+    }, this.idleTimeoutMs);
+  }
+
+  /** Pause idle auto-disconnect while a tool call is running. */
+  beginActivity(): void {
+    this.activeCalls++;
+    this.clearIdleTimer();
+  }
+
+  /** Resume the idle countdown once a tool call finishes. */
+  endActivity(): void {
+    this.activeCalls = Math.max(0, this.activeCalls - 1);
+    this.scheduleIdleDisconnect();
+  }
 
   get log(): Logger {
     return this.hooks.log ?? defaultLogger;
@@ -329,6 +371,7 @@ export class SessionContext implements ProjectSession {
   // ---- socket lifecycle ----
 
   disconnectSocket(): void {
+    this.clearIdleTimer();
     if (this.socket) {
       try {
         this.socket.disconnect();
@@ -364,6 +407,7 @@ export class SessionContext implements ProjectSession {
       throw err;
     }
     this.socket = s;
+    this.scheduleIdleDisconnect();
     return {
       socket: s,
       publicId: s.publicId ?? undefined,
@@ -422,7 +466,10 @@ export class SessionContext implements ProjectSession {
 
   async joinDoc(docId: string): Promise<JoinDocResult> {
     return this.withReconnectingSocket(async () => {
-      if (!this.socket) throw new OverleafApiError(0, "", "no active project — call open_project first");
+      if (!this.socket) {
+        if (this.active) throw new OverleafApiError(0, "", "socket not open");
+        throw new OverleafApiError(0, "", "no active project — call open_project first");
+      }
       // The ack returns `[docLinesAscii, version, updates, ranges]`.
       const ret = await this.socket.emit<[string[], number, unknown[], unknown] | unknown>("joinDoc", [
         docId,
@@ -444,7 +491,10 @@ export class SessionContext implements ProjectSession {
   async applyOtUpdate(docId: string, update: OtUpdate): Promise<void> {
     await this.withReconnectingSocket(
       async () => {
-        if (!this.socket) throw new OverleafApiError(0, "", "no active project — call open_project first");
+        if (!this.socket) {
+          if (this.active) throw new OverleafApiError(0, "", "socket not open");
+          throw new OverleafApiError(0, "", "no active project — call open_project first");
+        }
         await this.socket.emit("applyOtUpdate", [docId, update]);
       },
       // After a reconnect, the fresh socket has no docs joined. Re-join so the
