@@ -21,6 +21,7 @@ import {
   githubFetch,
   mcpCall,
   overleafProjectHtml,
+  parseMcpMessage,
   registerClient,
   request,
   startAuthorization,
@@ -50,6 +51,7 @@ describe("OAuth gate and discovery", () => {
     expect(challenge).toContain("Bearer");
     expect(challenge).toContain("resource_metadata=");
     expect(challenge).toContain("/.well-known/oauth-protected-resource");
+    expect(challenge).toContain('scope="mcp"');
   });
 
   it("rejects an unknown bearer token", async () => {
@@ -72,10 +74,12 @@ describe("OAuth gate and discovery", () => {
       resource: string;
       authorization_servers: string[];
       bearer_methods_supported: string[];
+      scopes_supported: string[];
     };
     expect(resourceBody.resource).toBe(`${BASE}/mcp`);
     expect(resourceBody.authorization_servers).toEqual([BASE]);
     expect(resourceBody.bearer_methods_supported).toContain("header");
+    expect(resourceBody.scopes_supported).toEqual(["mcp"]);
 
     const server = await SELF.fetch(`${BASE}/.well-known/oauth-authorization-server`);
     expect(server.status).toBe(200);
@@ -84,17 +88,170 @@ describe("OAuth gate and discovery", () => {
       authorization_endpoint: string;
       token_endpoint: string;
       registration_endpoint: string;
+      scopes_supported: string[];
     };
     expect(serverBody.issuer).toBe(BASE);
     expect(serverBody.authorization_endpoint).toBe(`${BASE}/authorize`);
     expect(serverBody.token_endpoint).toBe(`${BASE}/oauth/token`);
     expect(serverBody.registration_endpoint).toBe(`${BASE}/oauth/register`);
+    expect(serverBody.scopes_supported).toEqual(["mcp"]);
+  });
+
+  it("serves protected resource metadata at the bare well-known path and 404s unmatched well-known paths", async () => {
+    const response = await SELF.fetch(`${BASE}/.well-known/oauth-protected-resource`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(response.headers.get("access-control-allow-origin")).toBe("*");
+    const body = (await response.json()) as {
+      resource: string;
+      authorization_servers: string[];
+      bearer_methods_supported: string[];
+      resource_name: string;
+      scopes_supported: string[];
+    };
+    expect(body).toEqual({
+      resource: `${BASE}/mcp`,
+      authorization_servers: [BASE],
+      bearer_methods_supported: ["header"],
+      resource_name: "overleaf-mcp",
+      scopes_supported: ["mcp"],
+    });
+
+    const preflight = await SELF.fetch(`${BASE}/.well-known/oauth-protected-resource`, {
+      method: "OPTIONS",
+    });
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe("*");
+    expect(preflight.headers.get("access-control-allow-methods")).toContain("GET");
+
+    const head = await SELF.fetch(`${BASE}/.well-known/oauth-protected-resource`, {
+      method: "HEAD",
+    });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-type")).toContain("application/json");
+    expect(await head.text()).toBe("");
+
+    // Stricter clients probing other discovery URLs must get a real 404, not
+    // the error page.
+    const missing = await SELF.fetch(`${BASE}/.well-known/openid-configuration`);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("content-type")).not.toContain("text/html");
+    const unknown = await SELF.fetch(`${BASE}/.well-known/oauth-protected-resource/nope`);
+    expect(unknown.status).toBe(404);
   });
 
   it("refuses to serve an origin other than MCP_RESOURCE", async () => {
     const response = await SELF.fetch("http://example.com/mcp");
     expect(response.status).toBe(500);
     expect(await response.text()).toContain("MCP_RESOURCE");
+  });
+});
+
+describe("MCP server discovery metadata", () => {
+  it("publishes identity, icons, and instructions for legacy and modern clients", async () => {
+    const jar: Jar = new Map();
+    const { accessToken } = await completeOAuth(jar, {
+      id: 777,
+      login: "metadata",
+      email: "metadata@example.com",
+    });
+
+    const expectedInfo = {
+      name: "overleaf-mcp",
+      title: "overleaf-mcp",
+      version: "0.1.0",
+      description: "Multi-user remote Overleaf MCP service.",
+      websiteUrl: `${BASE}/`,
+      icons: [
+        {
+          src: `${BASE}/icon.png`,
+          mimeType: "image/png",
+          sizes: ["256x256"],
+        },
+        {
+          src: `${BASE}/icon.svg`,
+          mimeType: "image/svg+xml",
+          sizes: ["any"],
+        },
+      ],
+    };
+
+    const legacy = await mcpCall(accessToken, "initialize", {
+      protocolVersion: "2025-11-25",
+      capabilities: {},
+      clientInfo: { name: "test-client", version: "1.0.0" },
+    });
+    expect(legacy.status, legacy.raw).toBe(200);
+    expect(legacy.message.result).toMatchObject({
+      protocolVersion: "2025-11-25",
+      serverInfo: expectedInfo,
+      instructions: expect.stringContaining("NO_OVERLEAF_CONNECTION"),
+    });
+
+    const clientMeta = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
+      "io.modelcontextprotocol/clientCapabilities": {},
+    };
+    const modernHeaders = {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": "server/discover",
+    };
+
+    const discoverResponse = await SELF.fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: modernHeaders,
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "discover",
+        method: "server/discover",
+        params: { _meta: clientMeta },
+      }),
+    });
+    expect(discoverResponse.status).toBe(200);
+    const discover = parseMcpMessage(await discoverResponse.text());
+    expect(discover.result).toMatchObject({
+      resultType: "complete",
+      supportedVersions: expect.arrayContaining(["2026-07-28"]),
+      capabilities: { tools: { listChanged: true } },
+      instructions: expect.stringContaining("NO_OVERLEAF_CONNECTION"),
+      _meta: { "io.modelcontextprotocol/serverInfo": expectedInfo },
+    });
+
+    // Modern responses also carry serverInfo in per-response _meta.
+    const listResponse = await SELF.fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: { ...modernHeaders, "Mcp-Method": "tools/list" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "tools",
+        method: "tools/list",
+        params: { _meta: clientMeta },
+      }),
+    });
+    expect(listResponse.status).toBe(200);
+    const listed = parseMcpMessage(await listResponse.text());
+    expect(listed.result).toMatchObject({
+      _meta: { "io.modelcontextprotocol/serverInfo": expectedInfo },
+    });
+  });
+
+  it("serves same-origin SVG and PNG icons without authentication", async () => {
+    const svg = await SELF.fetch(`${BASE}/icon.svg`);
+    expect(svg.status).toBe(200);
+    expect(svg.headers.get("content-type")).toContain("image/svg+xml");
+    expect(await svg.text()).toContain("<svg");
+
+    const png = await SELF.fetch(`${BASE}/icon.png`);
+    expect(png.status).toBe(200);
+    expect(png.headers.get("content-type")).toContain("image/png");
+    const bytes = new Uint8Array(await png.arrayBuffer());
+    expect(Array.from(bytes.slice(0, 8))).toEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
   });
 });
 

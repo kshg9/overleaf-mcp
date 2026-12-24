@@ -94,20 +94,18 @@ export async function handleAuthorizeApi(request: Request, env: Env): Promise<Re
     const handle = randomToken(32);
     const csrf = randomToken(32);
     const now = Date.now();
-    await env.DB.prepare("DELETE FROM consent_transactions WHERE expires_at < ?")
-      .bind(now)
-      .run();
-    await env.DB.prepare(
-      `INSERT INTO consent_transactions (handle_hash, csrf_hash, request_json, expires_at)
-       VALUES (?, ?, ?, ?)`,
-    )
-      .bind(
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM consent_transactions WHERE expires_at < ?").bind(now),
+      env.DB.prepare(
+        `INSERT INTO consent_transactions (handle_hash, csrf_hash, request_json, expires_at)
+         VALUES (?, ?, ?, ?)`,
+      ).bind(
         await sha256Hex(handle),
         await sha256Hex(csrf),
         JSON.stringify(authRequest),
         now + CONSENT_TTL_SECONDS * 1000,
-      )
-      .run();
+      ),
+    ]);
 
     return jsonResponse({
       details: {

@@ -13,7 +13,7 @@ import {
   type ToolResponse,
 } from "@overleaf-mcp/core";
 import { z } from "zod";
-import { handleDefaultRequest } from "./router";
+import { handleDefaultRequest, handleProtectedResourceWellKnown, MCP_SCOPES } from "./router";
 import { callUserTool, type ToolCallOutcome } from "./user-session-runtime";
 import { userExists } from "./users";
 
@@ -66,7 +66,36 @@ export function mapToolOutcome(outcome: ToolCallOutcome, env: Env): ToolResponse
 export function createServer(
   { authInfo, env = runtimeEnv }: { authInfo?: AuthInfo; env?: Env } = {},
 ): McpServer {
-  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  // Icons live next to the console on the Worker's origin. Clients fetch them
+  // without credentials, and the spec expects icon URLs to be same-origin.
+  const serverOrigin = new URL(env.MCP_RESOURCE).origin;
+  const server = new McpServer(
+    {
+      name: SERVER_NAME,
+      title: SERVER_NAME,
+      version: SERVER_VERSION,
+      description: "Multi-user remote Overleaf MCP service.",
+      websiteUrl: `${serverOrigin}/`,
+      icons: [
+        {
+          src: `${serverOrigin}/icon.png`,
+          mimeType: "image/png",
+          sizes: ["256x256"],
+        },
+        {
+          src: `${serverOrigin}/icon.svg`,
+          mimeType: "image/svg+xml",
+          sizes: ["any"],
+        },
+      ],
+    },
+    {
+      instructions:
+        "Use these tools to work with Overleaf projects. Connect your Overleaf account in the " +
+        "console first; if a call returns NO_OVERLEAF_CONNECTION or OVERLEAF_REAUTH_REQUIRED, " +
+        "open the console URL it includes to connect or reconnect.",
+    },
+  );
   const userId =
     authInfo && typeof authInfo.extra?.userId === "string" ? authInfo.extra.userId : undefined;
 
@@ -121,6 +150,16 @@ const oauthProvider = new OAuthProvider<Env>({
   authorizeEndpoint: "/authorize",
   tokenEndpoint: "/oauth/token",
   clientRegistrationEndpoint: "/oauth/register",
+
+  // Advertised in the authorization-server discovery document so stricter
+  // clients know the consent scope in advance.
+  scopesSupported: MCP_SCOPES,
+
+  // Log failed client handshakes/DCR/token exchanges; the provider still
+  // answers with its own RFC-compliant error response.
+  onError({ status, code, internal, request }) {
+    console.warn({ status, code, internal, url: request?.url });
+  },
 
   apiRoute: "/mcp",
   apiHandler: {
@@ -177,6 +216,9 @@ const oauthProvider = new OAuthProvider<Env>({
     resource: runtimeEnv.MCP_RESOURCE,
     resource_name: "overleaf-mcp",
   },
+  // Baseline scopes the MCP resource requires; the provider resolves this into
+  // the protected resource metadata's scopes_supported and the 401 scope challenge.
+  requiredScopes: MCP_SCOPES,
 
   // Let MCP clients identify themselves with a Client ID Metadata Document (an
   // https URL client_id) instead of a manual client ID/secret.
@@ -202,6 +244,11 @@ export default {
           { status: 500, headers: { "content-type": "text/plain; charset=utf-8" } },
         ),
       );
+    }
+    // The OAuth provider only answers the canonical protected-resource metadata
+    // path; serve the bare RFC 9728 prefix here for clients that probe it.
+    if (new URL(request.url).pathname === "/.well-known/oauth-protected-resource") {
+      return Promise.resolve(handleProtectedResourceWellKnown(request, env, "overleaf-mcp"));
     }
     return oauthProvider.fetch(request, env, ctx);
   },
