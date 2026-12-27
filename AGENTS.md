@@ -1,17 +1,19 @@
 # AGENTS.md — overleaf-mcp
 
-A multi-user remote Overleaf MCP service on Cloudflare Workers. One
-shared `/mcp` URL, OAuth 2.1, per-user Durable Objects. License:
-AGPL-3.0-or-later (see LICENSE and the Credit section in README.md).
+A multi-user remote Overleaf MCP service on Cloudflare Workers. One shared
+`/mcp` URL, OAuth 2.1, per-user Durable Objects. License: AGPL-3.0-or-later
+(see `LICENSE` and the Credit section in README.md).
 
 ## Packages
 
-npm workspaces, ESM TypeScript, strict mode:
+pnpm workspaces, ESM TypeScript, strict mode:
 
-```text
-packages/core      Overleaf engine. No Node-only imports; runs in a Durable Object.
-packages/worker    Cloudflare Worker: OAuth, console, JSON API, DO, SolidJS client.
+```sh
+eza --tree --level=2 -I 'node_modules|dist|coverage|test' packages
 ```
+
+- `packages/core` — Overleaf engine. No Node-only imports; runs in a Durable Object.
+- `packages/worker` — Cloudflare Worker: OAuth, console, JSON API, DO, SolidJS client.
 
 ## packages/core
 
@@ -78,11 +80,11 @@ connection maps to `NO_OVERLEAF_CONNECTION`.
 ## Commands
 
 ```sh
-npm run check           # typecheck + all tests (core and worker)
-npm run build           # core build + Vite client build into packages/worker/dist/client
-npm run dev             # build + wrangler dev (needs packages/worker/.dev.vars)
-npm run deploy          # build + wrangler deploy
-npm run deploy:dry-run  # build + wrangler deploy --dry-run
+pnpm run check           # typecheck + all tests (core and worker)
+pnpm run build           # core build + Vite client build into packages/worker/dist/client
+pnpm run dev             # build + wrangler dev (needs packages/worker/.dev.vars)
+pnpm run deploy          # build + wrangler deploy
+pnpm run deploy:dry-run  # build + wrangler deploy --dry-run
 ```
 
 Run `wrangler` commands from `packages/worker` (or via the root scripts); from
