@@ -137,9 +137,4 @@ export function formatWhen(iso: string | undefined): string {
   return date.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC");
 }
 
-export function safeLocalNext(next: string | null, fallback: string): string {
-  if (!next || next.length > 2000) return fallback;
-  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return fallback;
-  if (/[\u0000-\u001f]/.test(next)) return fallback;
-  return next;
-}
+export { safeLocalNext } from "../shared/navigation";

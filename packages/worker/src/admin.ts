@@ -1,8 +1,8 @@
 // Admin-only routes for managing invite links and registered users.
 // Access is gated to the instance owner (ADMIN_GITHUB_ID or ADMIN_GITHUB_LOGIN).
 
-import { hasValidOrigin } from "./cookies";
 import { errorPage, spaResponse } from "./html";
+import { jsonError, readJsonObject, requireValidOrigin, unauthorizedError } from "./http";
 import {
   createInvite,
   isAdminIdentity,
@@ -17,7 +17,21 @@ import { getSessionUser } from "./session";
 import { notifyCredentialChanged } from "./user-session-runtime";
 import { deleteUser, listUsers, type User } from "./users";
 
-const VALID_EXPIRY = new Set<InviteExpiryPreset>(["24h", "7d"]);
+function parseExpiry(value: unknown): InviteExpiryPreset {
+  return value === "24h" || value === "7d" ? value : "7d";
+}
+
+function parseMaxUses(value: unknown): number | null {
+  if (value === null || value === "unlimited") return null;
+  if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 100) {
+    return value;
+  }
+  if (typeof value === "string") {
+    const parsed = Number.parseInt(value, 10);
+    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) return parsed;
+  }
+  return 1;
+}
 
 async function requireAdminApi(
   request: Request,
@@ -25,16 +39,10 @@ async function requireAdminApi(
 ): Promise<{ ok: true; user: User } | { ok: false; response: Response }> {
   const user = await getSessionUser(request, env);
   if (!user) {
-    return {
-      ok: false,
-      response: jsonResponse({ error: "unauthorized", message: "Sign in required." }, 401),
-    };
+    return { ok: false, response: unauthorizedError() };
   }
   if (!isAdminIdentity(user, env)) {
-    return {
-      ok: false,
-      response: jsonResponse({ error: "forbidden", message: "Admin access required." }, 403),
-    };
+    return { ok: false, response: jsonError("forbidden", "Admin access required.", 403) };
   }
   return { ok: true, user };
 }
@@ -44,7 +52,12 @@ export async function handleAdminInvitesShell(request: Request, env: Env): Promi
   const user = await getSessionUser(request, env);
   if (!user) return redirectResponse("/login?next=%2Fadmin%2Finvites");
   if (!isAdminIdentity(user, env)) {
-    return errorPage(env, "Access denied", "Only the instance owner can access invite management.", 403);
+    return errorPage(
+      env,
+      "Access denied",
+      "Only the instance owner can access invite management.",
+      403,
+    );
   }
   return spaResponse(env, "Admin · Invite links · overleaf-mcp");
 }
@@ -68,49 +81,21 @@ export async function handleAdminInvitesListApi(request: Request, env: Env): Pro
 
 /** POST /api/admin/invites: create a new expiring invite link (max 7d). */
 export async function handleAdminInvitesCreateApi(request: Request, env: Env): Promise<Response> {
-  if (!hasValidOrigin(request)) {
-    return jsonResponse({ error: "invalid_origin", message: "The request origin did not match." }, 403);
-  }
+  const originError = requireValidOrigin(request);
+  if (originError) return originError;
   const auth = await requireAdminApi(request, env);
   if (!auth.ok) return auth.response;
 
-  let body: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = await request.json();
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      body = parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Allow empty body with defaults.
-  }
-
-  const rawLabel = typeof body.label === "string" ? body.label : typeof body.note === "string" ? body.note : "";
+  const body = (await readJsonObject(request)) ?? {};
+  const rawLabel =
+    typeof body.label === "string" ? body.label : typeof body.note === "string" ? body.note : "";
   const label = rawLabel.trim().slice(0, 120);
-
-  let maxUses: number | null = 1;
-  if (body.maxUses === null || body.maxUses === "unlimited") {
-    maxUses = null;
-  } else if (typeof body.maxUses === "number" && Number.isInteger(body.maxUses) && body.maxUses >= 1 && body.maxUses <= 100) {
-    maxUses = body.maxUses;
-  } else if (typeof body.maxUses === "string") {
-    const parsed = Number.parseInt(body.maxUses, 10);
-    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) maxUses = parsed;
-  }
-
-  const rawExpiry =
-    typeof body.expiresIn === "string"
-      ? body.expiresIn
-      : typeof body.expiry === "string"
-        ? body.expiry
-        : "7d";
-  const expiresIn: InviteExpiryPreset = VALID_EXPIRY.has(rawExpiry as InviteExpiryPreset)
-    ? (rawExpiry as InviteExpiryPreset)
-    : "7d";
+  const rawExpiry = typeof body.expiresIn === "string" ? body.expiresIn : body.expiry;
 
   const created = await createInvite(env.DB, {
     note: label || null,
-    maxUses,
-    expiresIn,
+    maxUses: parseMaxUses(body.maxUses),
+    expiresIn: parseExpiry(rawExpiry),
   });
   const origin = new URL(request.url).origin;
   return jsonResponse(
@@ -129,9 +114,8 @@ export async function handleAdminInviteRevokeApi(
   env: Env,
   inviteId: string,
 ): Promise<Response> {
-  if (!hasValidOrigin(request)) {
-    return jsonResponse({ error: "invalid_origin", message: "The request origin did not match." }, 403);
-  }
+  const originError = requireValidOrigin(request);
+  if (originError) return originError;
   const auth = await requireAdminApi(request, env);
   if (!auth.ok) return auth.response;
 
@@ -145,17 +129,13 @@ export async function handleAdminUserRevokeApi(
   env: Env,
   targetUserId: string,
 ): Promise<Response> {
-  if (!hasValidOrigin(request)) {
-    return jsonResponse({ error: "invalid_origin", message: "The request origin did not match." }, 403);
-  }
+  const originError = requireValidOrigin(request);
+  if (originError) return originError;
   const auth = await requireAdminApi(request, env);
   if (!auth.ok) return auth.response;
 
   if (targetUserId === auth.user.id) {
-    return jsonResponse(
-      { error: "invalid_request", message: "You cannot revoke your own admin account." },
-      400,
-    );
+    return jsonError("invalid_request", "You cannot revoke your own admin account.", 400);
   }
   const deleted = await deleteUser(env.DB, targetUserId);
   if (deleted) {

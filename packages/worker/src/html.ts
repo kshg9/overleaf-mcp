@@ -3,6 +3,9 @@
 
 import { htmlResponse } from "./responses";
 
+// Bump when the built client assets change so browsers fetch the new files.
+const ASSET_VERSION = "6";
+
 const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
   "<": "&lt;",
@@ -16,11 +19,9 @@ export function escapeHtml(value: string): string {
 }
 
 function renderFooter(sourceRepoUrl: string): string {
-  return `<footer class="border-t border-outline">
-  <div class="mx-auto flex w-full max-w-4xl items-center justify-between gap-4 px-4 py-6 font-mono text-label text-dim md:px-6">
-    <a class="transition-colors hover:text-ink" href="${escapeHtml(sourceRepoUrl)}">Source</a>
-    <span>AGPL-3.0-or-later</span>
-  </div>
+  return `<footer class="mx-auto flex w-full max-w-[960px] items-center justify-between gap-4 border-t border-border px-6 py-6">
+  <a class="font-mono text-mono-sm text-ink-secondary transition-colors duration-[120ms] ease-out hover:text-ink-body" href="${escapeHtml(sourceRepoUrl)}">Source</a>
+  <span class="font-mono text-mono-sm text-ink-secondary">AGPL-3.0-or-later</span>
 </footer>`;
 }
 
@@ -36,7 +37,7 @@ function renderDocument(options: {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.title)}</title>
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
-<link rel="stylesheet" href="/assets/app.css?v=4">
+<link rel="stylesheet" href="/assets/app.css?v=${ASSET_VERSION}">
 </head>
 <body class="bg-surface text-ink antialiased">
 ${options.body}
@@ -52,11 +53,11 @@ export function spaResponse(env: Env, title: string): Response {
       sourceRepoUrl: env.SOURCE_REPO_URL,
       body: `<div id="root"></div>
 <noscript>
-  <main class="mx-auto w-full max-w-4xl flex-1 px-4 py-10 md:px-6">
+  <main class="mx-auto w-full max-w-[920px] flex-1 px-4 py-10 md:px-6">
     <div class="rounded-md border border-outline bg-surface-low p-4 text-body text-muted">This page needs JavaScript. Enable it to use the console and OAuth consent pages.</div>
   </main>
 </noscript>
-<script type="module" src="/assets/app.js?v=4"></script>`,
+<script type="module" src="/assets/app.js?v=${ASSET_VERSION}"></script>`,
     }),
   );
 }
@@ -71,11 +72,11 @@ export function errorPage(
     renderDocument({
       title,
       sourceRepoUrl: env.SOURCE_REPO_URL,
-      body: `<main class="mx-auto w-full max-w-4xl flex-1 px-4 py-10 md:px-6">
+      body: `<main class="mx-auto w-full max-w-[920px] flex-1 px-4 py-10 md:px-6">
   <div class="rounded-md border border-outline bg-surface-low p-6">
     <h1 class="font-display text-page-title font-medium tracking-tight">${escapeHtml(title)}</h1>
     <p class="mt-3 rounded border border-error-container bg-error-container px-4 py-3 text-body text-on-error-container">${escapeHtml(message)}</p>
-    <a class="mt-6 inline-flex items-center rounded bg-primary px-4 py-2 text-button font-medium text-primary-content transition-colors hover:bg-ink" href="/">Return home</a>
+    <a class="btn-graphite mt-6 inline-flex h-10 items-center rounded-md px-4 text-button font-medium text-ink" href="/">Return home</a>
   </div>
 </main>`,
     }),

@@ -25,6 +25,7 @@ import { getSessionUser } from "./session";
 
 const CONSENT_TTL_SECONDS = 30 * 60;
 const COMPLETED_RETRY_TTL_MS = 60 * 1000;
+const CLIENT_METADATA_ERROR = "This app could not be verified. Try starting again from your app.";
 
 interface ConsentRow {
   handle_hash: string;
@@ -34,44 +35,47 @@ interface ConsentRow {
   completed_redirect: string | null;
 }
 
-function authApiError(error: unknown): Response {
+type ConsentFailure =
+  | { type: "authorization"; description: string; redirectTo?: string }
+  | { type: "client_metadata" };
+
+function classifyConsentFailure(error: unknown): ConsentFailure {
   if (error instanceof AuthorizationError) {
-    return jsonResponse(
-      {
-        error: "authorization_error",
-        message: error.description,
-        ...(error.redirectTo ? { redirectTo: error.redirectTo } : {}),
-      },
-      400,
-    );
+    return {
+      type: "authorization",
+      description: error.description,
+      ...(error.redirectTo ? { redirectTo: error.redirectTo } : {}),
+    };
   }
   if (error instanceof CimdFetchError) {
     console.warn("Client metadata fetch failed", error.metadataUrl, error.detail);
-    return jsonResponse(
-      {
-        error: "client_metadata_error",
-        message: "This app could not be verified. Try starting again from your app.",
-      },
-      400,
-    );
+    return { type: "client_metadata" };
   }
   throw error;
 }
 
+function authApiError(error: unknown): Response {
+  const failure = classifyConsentFailure(error);
+  if (failure.type === "client_metadata") {
+    return jsonResponse({ error: "client_metadata_error", message: CLIENT_METADATA_ERROR }, 400);
+  }
+  return jsonResponse(
+    {
+      error: "authorization_error",
+      message: failure.description,
+      ...(failure.redirectTo ? { redirectTo: failure.redirectTo } : {}),
+    },
+    400,
+  );
+}
+
 function authError(env: Env, error: unknown): Response {
-  if (error instanceof AuthorizationError) {
-    if (error.redirectTo) return redirectResponse(error.redirectTo);
-    return errorPage(env, "Authorization error", error.description);
+  const failure = classifyConsentFailure(error);
+  if (failure.type === "client_metadata") {
+    return errorPage(env, "Authorization error", CLIENT_METADATA_ERROR);
   }
-  if (error instanceof CimdFetchError) {
-    console.warn("Client metadata fetch failed", error.metadataUrl, error.detail);
-    return errorPage(
-      env,
-      "Authorization error",
-      "This app could not be verified. Try starting again from your app.",
-    );
-  }
-  throw error;
+  if (failure.redirectTo) return redirectResponse(failure.redirectTo);
+  return errorPage(env, "Authorization error", failure.description);
 }
 
 /** GET /api/authorize?...: consent context for the SolidJS consent page. */
@@ -79,7 +83,10 @@ export async function handleAuthorizeApi(request: Request, env: Env): Promise<Re
   try {
     if (!(await allowRate(env.DB, `authorize:${clientIp(request)}`, 120, 600))) {
       return jsonResponse(
-        { error: "rate_limited", message: "Too many authorization attempts. Wait a few minutes and try again." },
+        {
+          error: "rate_limited",
+          message: "Too many authorization attempts. Wait a few minutes and try again.",
+        },
         429,
       );
     }
@@ -185,7 +192,12 @@ export async function handleAuthorizePost(request: Request, env: Env): Promise<R
     try {
       authRequest = JSON.parse(row.request_json) as AuthRequest;
     } catch {
-      return errorPage(env, "Authorization error", "This authorization was invalid; start again.", 400);
+      return errorPage(
+        env,
+        "Authorization error",
+        "This authorization was invalid; start again.",
+        400,
+      );
     }
 
     const oauth = env.OAUTH_PROVIDER;
@@ -195,7 +207,12 @@ export async function handleAuthorizePost(request: Request, env: Env): Promise<R
     } else if (decision === "approve") {
       const user = await getSessionUser(request, env);
       if (!user) {
-        return errorPage(env, "Sign-in required", "Your sign-in session has expired. Start again from your app.", 401);
+        return errorPage(
+          env,
+          "Sign-in required",
+          "Your sign-in session has expired. Start again from your app.",
+          401,
+        );
       }
       const completed = await oauth.completeAuthorization({
         request: authRequest,

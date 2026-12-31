@@ -70,10 +70,7 @@ export async function signInOrRegisterUser(
       .prepare("UPDATE users SET login = ?, email = ?, updated_at = ? WHERE id = ?")
       .bind(profile.login, profile.email, now, existing.id)
       .run();
-    return {
-      ok: true,
-      user: { id: existing.id, githubId: profile.githubId, login: profile.login, email: profile.email },
-    };
+    return { ok: true, user: userFromProfile(existing.id, profile) };
   }
 
   const id = crypto.randomUUID();
@@ -89,5 +86,9 @@ export async function signInOrRegisterUser(
     )
     .bind(id, profile.githubId, profile.login, profile.email, now, now)
     .run();
-  return { ok: true, user: { id, githubId: profile.githubId, login: profile.login, email: profile.email } };
+  return { ok: true, user: userFromProfile(id, profile) };
+}
+
+function userFromProfile(id: string, profile: GitHubProfile): User {
+  return { id, githubId: profile.githubId, login: profile.login, email: profile.email };
 }

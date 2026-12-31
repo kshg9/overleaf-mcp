@@ -10,7 +10,7 @@ export function AppShell(props: {
   return (
     <>
       <AppHeader user={props.user} active={props.active} />
-      <main class="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 px-4 py-8 md:gap-10 md:px-6 md:py-12">
+      <main class="mx-auto flex w-full max-w-[960px] flex-1 flex-col gap-6 px-6 py-8">
         {props.children}
       </main>
     </>

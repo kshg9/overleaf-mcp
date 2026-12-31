@@ -1,0 +1,43 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding: 16px;
+  font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #e5e1e4;
+  background: #09090b;
+}
+h1 { margin: 0; font-size: 16px; font-weight: 600; }
+h2 { margin: 16px 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #919095; }
+p { margin: 8px 0; }
+.sub { margin: 0; font-size: 12px; color: #919095; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding-bottom: 14px; border-bottom: 1px solid #2e2d32; }
+.actions { display: flex; gap: 6px; flex-wrap: wrap; }
+button {
+  padding: 6px 11px;
+ border: 1px solid #3f3e45;
+  border-radius: 6px;
+  background: #1b1b1d;
+  color: #e5e1e4;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+button:hover:not(:disabled) { background: #2a2a2c; }
+button:disabled { opacity: .5; cursor: default; }
+nav { display: flex; gap: 4px; margin: 14px 0 4px; }
+nav button { border-color: transparent; background: transparent; color: #919095; }
+nav button.active { background: #201f21; border-color: #3f3e45; color: #e5e1e4; }
+.status { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 14px; font-size: 12px; color: #c8c5cb; }
+.badge { padding: 3px 8px; border-radius: 99px; font-weight: 600; }
+.badge.ok { background: #1b1b1d; color: #e5e1e4; border: 1px solid #2e2d32; }
+.badge.err { background: #1b1b1d; color: #e5e1e4; border: 1px solid #919095; }
+.empty { color: #919095; font-size: 13px; }
+.notice { padding: 8px 10px; border-radius: 6px; background: #1b1b1d; color: #e5e1e4; font-size: 12px; }
+.errors { margin: 0; padding-left: 18px; color: #c8c5cb; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.errors li { margin: 3px 0; word-break: break-word; }
+.mono, pre { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+pre { max-height: 420px; overflow: auto; padding: 10px; border: 1px solid #2e2d32; border-radius: 6px; background: #131315; white-space: pre-wrap; word-break: break-word; }
+.labels { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.labels li { padding: 3px 0; border-bottom: 1px solid #2e2d32; }
+.page { display: inline-block; min-width: 44px; color: #e5e1e4; }
+code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }

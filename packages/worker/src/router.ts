@@ -21,6 +21,7 @@ import {
   handleSessionApi,
 } from "./console";
 import { errorPage, spaResponse } from "./html";
+import { jsonError } from "./http";
 import { jsonResponse, redirectResponse, textResponse } from "./responses";
 import { finishConsoleLogin, startConsoleLogin } from "./login";
 
@@ -29,6 +30,14 @@ function methodNotAllowed(allow: string): Response {
     status: 405,
     headers: { Allow: allow, "Content-Type": "text/plain; charset=utf-8" },
   });
+}
+
+function decodePathSegment(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
 }
 
 /** The single OAuth scope overleaf-mcp issues. Shared with the provider wiring in index.ts. */
@@ -113,7 +122,8 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
   const inviteMatch = /^\/invite\/([^/]+)$/.exec(pathname);
   if (inviteMatch) {
     if (method !== "GET") return methodNotAllowed("GET");
-    const token = decodeURIComponent(inviteMatch[1]!);
+    const token = decodePathSegment(inviteMatch[1]!);
+    if (token === null) return textResponse("Bad request\n", 400);
     return redirectResponse(`/login?invite=${encodeURIComponent(token)}`);
   }
 
@@ -136,6 +146,17 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
     if (method === "GET") return spaResponse(env, "Authorize · overleaf-mcp");
     if (method === "POST") return handleAuthorizePost(request, env);
     return methodNotAllowed("GET, POST");
+  }
+
+  if (pathname === "/invite-required") {
+    if (method !== "GET") return methodNotAllowed("GET");
+    return spaResponse(env, "Invite required · overleaf-mcp");
+  }
+
+  // Dev-only craft lab shell; the route is registered only in lab builds.
+  if (pathname === "/lab") {
+    if (method !== "GET") return methodNotAllowed("GET");
+    return spaResponse(env, "Lab · overleaf-mcp");
   }
 
   // Console pages (shell; the SolidJS app fetches /api/console).
@@ -185,12 +206,16 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
   const adminRevokeMatch = /^\/api\/admin\/invites\/([^/]+)\/revoke$/.exec(pathname);
   if (adminRevokeMatch) {
     if (method !== "POST") return methodNotAllowed("POST");
-    return handleAdminInviteRevokeApi(request, env, decodeURIComponent(adminRevokeMatch[1]!));
+    const inviteId = decodePathSegment(adminRevokeMatch[1]!);
+    if (inviteId === null) return jsonError("invalid_request", "Malformed invite id.", 400);
+    return handleAdminInviteRevokeApi(request, env, inviteId);
   }
   const adminRevokeUserMatch = /^\/api\/admin\/users\/([^/]+)\/revoke$/.exec(pathname);
   if (adminRevokeUserMatch) {
     if (method !== "POST") return methodNotAllowed("POST");
-    return handleAdminUserRevokeApi(request, env, decodeURIComponent(adminRevokeUserMatch[1]!));
+    const userId = decodePathSegment(adminRevokeUserMatch[1]!);
+    if (userId === null) return jsonError("invalid_request", "Malformed user id.", 400);
+    return handleAdminUserRevokeApi(request, env, userId);
   }
   if (pathname.startsWith("/api/")) {
     return jsonResponse({ error: "not_found", message: "Unknown API route." }, 404);

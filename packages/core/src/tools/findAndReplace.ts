@@ -3,6 +3,7 @@ import { z } from "zod";
 import { textToOps, type ShareJsOp } from "../ot/diff.js";
 import { TRACK_MODES } from "../ot/trackedChanges.js";
 import { prepareBaseline, resolveDocForEdit, submitAndVerify } from "../ot/editPipeline.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -199,7 +200,7 @@ export function findAndReplaceTools(): ToolDefinition[] {
               },
             };
           } catch (err) {
-            logger.error("find_and_replace failed", err instanceof Error ? err.message : String(err));
+            logger.error("find_and_replace failed", errorText(err));
             return failFrom(`Failed to find_and_replace in '${a.path ?? "(root doc)"}'`, err);
           }
         })(args),

@@ -5,7 +5,7 @@ export function Card(props: { class?: string; children?: JSX.Element }) {
   return (
     <section
       class={cx(
-        "flex flex-col gap-4 rounded-md border border-outline bg-surface-low p-6",
+        "flex flex-col gap-4 rounded-md border border-border bg-surface-elevated p-6",
         props.class,
       )}
     >
@@ -16,22 +16,18 @@ export function Card(props: { class?: string; children?: JSX.Element }) {
 
 export function CardHeader(props: { class?: string; children?: JSX.Element }) {
   return (
-    <header class={cx("flex flex-wrap items-center justify-between gap-3", props.class)}>
+    <header class={cx("flex flex-wrap items-center justify-between gap-4", props.class)}>
       {props.children}
     </header>
   );
 }
 
 export function CardTitle(props: { class?: string; children?: JSX.Element }) {
-  return (
-    <h2 class={cx("font-display text-card-title font-medium tracking-tight text-ink", props.class)}>
-      {props.children}
-    </h2>
-  );
+  return <h2 class={cx("font-title text-title-md text-ink-primary", props.class)}>{props.children}</h2>;
 }
 
 export function CardBody(props: { class?: string; children?: JSX.Element }) {
-  return <div class={cx("flex flex-col gap-4", props.class)}>{props.children}</div>;
+  return <div class={cx("flex flex-col gap-3", props.class)}>{props.children}</div>;
 }
 
 export function CardFooter(props: { class?: string; children?: JSX.Element }) {

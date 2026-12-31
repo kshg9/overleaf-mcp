@@ -50,6 +50,10 @@ export interface ProjectEntity {
   trackChangesState?: unknown;
 }
 
+export function memberName(member: { first_name?: string; last_name?: string }): string | undefined {
+  return [member.first_name, member.last_name].filter(Boolean).join(" ") || undefined;
+}
+
 export type EntityKind = "doc" | "file" | "folder";
 
 export interface FlatEntity {
@@ -60,19 +64,23 @@ export interface FlatEntity {
   parentFolderId: string;
 }
 
+function joinPath(prefix: string, name: string): string {
+  return prefix ? `${prefix}/${name}` : name;
+}
+
 export function flattenTree(root: FolderEntity, prefix = ""): FlatEntity[] {
   const out: FlatEntity[] = [];
   for (const folder of root.folders) {
-    const path = prefix ? `${prefix}/${folder.name}` : folder.name;
+    const path = joinPath(prefix, folder.name);
     out.push({ kind: "folder", id: folder._id, path, name: folder.name, parentFolderId: root._id });
     out.push(...flattenTree(folder, path));
   }
   for (const doc of root.docs) {
-    const path = prefix ? `${prefix}/${doc.name}` : doc.name;
+    const path = joinPath(prefix, doc.name);
     out.push({ kind: "doc", id: doc._id, path, name: doc.name, parentFolderId: root._id });
   }
   for (const file of root.fileRefs) {
-    const path = prefix ? `${prefix}/${file.name}` : file.name;
+    const path = joinPath(prefix, file.name);
     out.push({ kind: "file", id: file._id, path, name: file.name, parentFolderId: root._id });
   }
   return out;
@@ -86,7 +94,7 @@ export function isTrackChangesOnForUser(project: ProjectEntity, userId: string):
     const m = state as Record<string, unknown>;
     if (m[userId] === true) return true;
     if (m["__guests__"] === true) return true;
-    // Some Overleaf builds use the value true on key '__everyone__' or 'all'.
+    // Some Overleaf builds key an all-users flag as '__everyone__'.
     if (m["__everyone__"] === true) return true;
   }
   return false;

@@ -6,7 +6,7 @@ export type { ToolCallOutcome } from "./user-session";
 
 function userStub(env: Env, userId: string): DurableObjectStub<UserSession> {
   const id = env.USER_SESSION.idFromName(userId);
-  return env.USER_SESSION.get(id) as DurableObjectStub<UserSession>;
+  return env.USER_SESSION.get(id);
 }
 
 export async function callUserTool(

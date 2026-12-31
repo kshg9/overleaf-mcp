@@ -1,5 +1,3 @@
-import type { JSX } from "@solidjs/web";
-
 /**
  * overleaf-mcp brand mark: an "OM" tile with a cursor underscore on a dark
  * rounded square. Sourced from the project's official SVG logo.
@@ -37,7 +35,7 @@ export function Logo(props: { class?: string; style?: string }) {
         <path d="M432 328H798V625H724V402H652V625H578V402H506V732H432Z" />
       </g>
       {/* cursor underscore */}
-      <rect x="696" y="658" width="176" height="74" fill="#2bc48f" />
+      <rect x="696" y="658" width="176" height="74" fill="#c8c5cb" />
     </svg>
   );
 }

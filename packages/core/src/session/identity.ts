@@ -1,5 +1,6 @@
 import { OverleafAuthError, OverleafUnavailableError } from "../api/errors.js";
-import type { FetchLike } from "../util/fetch.js";
+import { errorText } from "../util/error.js";
+import { defaultFetch, type FetchLike } from "../util/fetch.js";
 
 export const DEFAULT_OVERLEAF_BASE_URL = "https://www.overleaf.com";
 
@@ -35,7 +36,7 @@ export async function validateCookie(
   options: ValidateCookieOptions = {},
 ): Promise<Identity> {
   const baseUrl = (options.baseUrl ?? DEFAULT_OVERLEAF_BASE_URL).replace(/\/+$/, "");
-  const fetchFn: FetchLike = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+  const fetchFn: FetchLike = options.fetch ?? defaultFetch;
   let res: Response;
   try {
     res = await fetchFn(`${baseUrl}/project`, {
@@ -44,8 +45,7 @@ export async function validateCookie(
       headers: { Cookie: cookie },
     });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new OverleafUnavailableError(`Could not reach Overleaf: ${msg}`);
+    throw new OverleafUnavailableError(`Could not reach Overleaf: ${errorText(err)}`);
   }
   if (res.status >= 300 && res.status < 400) {
     const location = res.headers.get("location") ?? "";

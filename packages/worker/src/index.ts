@@ -6,6 +6,7 @@
 import { env as runtimeEnvRaw } from "cloudflare:workers";
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { McpServer, createMcpHandler, type AuthInfo } from "@modelcontextprotocol/server";
+import { RESOURCE_MIME_TYPE, registerAppResource } from "@modelcontextprotocol/ext-apps/server";
 import {
   SERVER_NAME,
   SERVER_VERSION,
@@ -15,6 +16,8 @@ import {
 import { z } from "zod";
 import { handleDefaultRequest, handleProtectedResourceWellKnown, MCP_SCOPES } from "./router";
 import { callUserTool, type ToolCallOutcome } from "./user-session-runtime";
+import { createReconnectElicitation } from "./mcpElicitation";
+import { COMPILE_APP_HTML } from "./compile-app-html";
 import { userExists } from "./users";
 
 // cloudflare:workers types env as Cloudflare.Env; at runtime it is our Env
@@ -25,6 +28,8 @@ const runtimeEnv = runtimeEnvRaw as unknown as Env;
 const MAX_REQUEST_BODY_BYTES = 20 * 1024 * 1024;
 
 const CONNECT_URL = (env: Env) => `${new URL(env.MCP_RESOURCE).origin}/console/connect`;
+
+const COMPILE_APP_URI = "ui://overleaf-mcp/compile.html";
 
 function textToolResult(text: string, isError = false): ToolResponse {
   return isError
@@ -40,7 +45,7 @@ export function mapToolOutcome(outcome: ToolCallOutcome, env: Env): ToolResponse
     case "NO_OVERLEAF_CONNECTION":
       return textToolResult(
         `NO_OVERLEAF_CONNECTION: ${outcome.message} Connect Overleaf at ${connectUrl} ` +
-          "using the local Chrome helper or the manual cookie fallback, then retry.",
+          "by pasting your session cookie, then retry.",
         true,
       );
     case "OVERLEAF_REAUTH_REQUIRED":
@@ -69,6 +74,7 @@ export function createServer(
   // Icons live next to the console on the Worker's origin. Clients fetch them
   // without credentials, and the spec expects icon URLs to be same-origin.
   const serverOrigin = new URL(env.MCP_RESOURCE).origin;
+  const reconnect = createReconnectElicitation(env.OVERLEAF_CREDENTIAL_KEY ?? "");
   const server = new McpServer(
     {
       name: SERVER_NAME,
@@ -93,11 +99,51 @@ export function createServer(
       instructions:
         "Use these tools to work with Overleaf projects. Connect your Overleaf account in the " +
         "console first; if a call returns NO_OVERLEAF_CONNECTION or OVERLEAF_REAUTH_REQUIRED, " +
-        "open the console URL it includes to connect or reconnect.",
+        "either complete the browser reconnect prompt or open the console URL it includes, then retry.",
     },
   );
+
+  // An in-chat compile/log view (MCP Apps). Purely additive: hosts without
+  // the UI extension still get the same tool text and structuredContent.
+  registerAppResource(
+    server,
+    "Compile Viewer",
+    COMPILE_APP_URI,
+    {
+      description: "Interactive LaTeX compile log and page-label viewer for overleaf-mcp.",
+      _meta: { ui: { prefersBorder: true, availableDisplayModes: ["inline", "fullscreen"] } },
+    },
+    async () => ({
+      contents: [
+        {
+          uri: COMPILE_APP_URI,
+          mimeType: RESOURCE_MIME_TYPE,
+          text: COMPILE_APP_HTML,
+          _meta: { ui: { csp: { connectDomains: [], resourceDomains: [] } } },
+        },
+      ],
+    }),
+  );
+
   const userId =
     authInfo && typeof authInfo.extra?.userId === "string" ? authInfo.extra.userId : undefined;
+
+  const runTool = async (name: string, args: Record<string, unknown>): Promise<ToolResponse> => {
+    if (!userId) {
+      return textToolResult("Sign in is required to use Overleaf tools.", true);
+    }
+    let outcome: ToolCallOutcome;
+    try {
+      outcome = await callUserTool(env, userId, name, args);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      return textToolResult(
+        `The per-user Overleaf session is temporarily unavailable (${message}). Try again shortly.`,
+        true,
+      );
+    }
+    return mapToolOutcome(outcome, env);
+  };
 
   for (const def of TOOL_DEFINITIONS) {
     server.registerTool(
@@ -106,26 +152,22 @@ export function createServer(
         title: def.config.title,
         description: def.config.description,
         inputSchema: z.object(def.config.inputSchema),
+        ...(def.config.outputSchema ? { outputSchema: def.config.outputSchema } : {}),
         ...(def.config.annotations ? { annotations: def.config.annotations } : {}),
+        ...(def.config.ui ? { _meta: { ui: def.config.ui } } : {}),
       },
-      async (args) => {
-        if (!userId) {
-          return textToolResult("Sign in is required to use Overleaf tools.", true);
-        }
-        try {
-          const outcome = await callUserTool(env, userId, def.name, args);
-          return mapToolOutcome(outcome, env);
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          return textToolResult(
-            `The per-user Overleaf session is temporarily unavailable (${message}). Try again shortly.`,
-            true,
-          );
-        }
-      },
+      (args) => runTool(def.name, args),
     );
   }
 
+  const invoke = async (request: {
+    params: { name: string; arguments?: Record<string, unknown> };
+  }): Promise<unknown> => {
+    const { name, arguments: args = {} } = request.params;
+    return runTool(name, args);
+  };
+
+  reconnect.install(server, CONNECT_URL(env), invoke);
   return server;
 }
 
@@ -133,6 +175,9 @@ export function createServer(
 // hands it; bearer-token verification happens in workers-oauth-provider.
 const mcpHandler = createMcpHandler(createServer, {
   maxRequestBodySize: MAX_REQUEST_BODY_BYTES,
+  onerror(error) {
+    console.error("MCP handler error", error);
+  },
 });
 
 export { UserSession } from "./user-session";
@@ -168,9 +213,10 @@ const oauthProvider = new OAuthProvider<Env>({
       // thing the MCP side needs to find the right Durable Object.
       const auth = (ctx as ExecutionContext<UserPropsGrant> & { auth?: ResourceAuth }).auth;
       const props = (ctx as ExecutionContext<UserPropsGrant>).props;
+      const userId = props && typeof props.userId === "string" ? props.userId : undefined;
 
-      if (props && typeof props.userId === "string") {
-        const active = await userExists(env.DB, props.userId);
+      if (userId) {
+        const active = await userExists(env.DB, userId);
         if (!active) {
           return new Response(
             JSON.stringify({
@@ -195,9 +241,7 @@ const oauthProvider = new OAuthProvider<Env>({
             scopes: auth.scope,
             ...(auth.expiresAt !== undefined ? { expiresAt: auth.expiresAt } : {}),
             resource: new URL(auth.audience),
-            ...(props && typeof props.userId === "string"
-              ? { extra: { userId: props.userId } }
-              : {}),
+            ...(userId ? { extra: { userId } } : {}),
           }
         : undefined;
 

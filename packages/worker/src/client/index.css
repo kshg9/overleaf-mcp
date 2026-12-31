@@ -1,105 +1,169 @@
-@import "@fontsource/red-hat-display/latin-500.css";
 @import "@fontsource/commissioner/latin-400.css";
 @import "@fontsource/commissioner/latin-500.css";
+@import "@fontsource/commissioner/latin-600.css";
 @import "@fontsource/red-hat-mono/latin-400.css";
 @import "@fontsource/red-hat-mono/latin-500.css";
+@import "@fontsource/red-hat-mono/latin-700.css";
+
 @import "tailwindcss";
 @source "../html.ts";
 
-@plugin "daisyui" {
-  themes: false;
-}
-
-@plugin "daisyui/theme" {
-  name: "minimal";
-  default: true;
-  prefersdark: true;
-  color-scheme: dark;
-  --color-base-100: #1b1b1d;
-  --color-base-200: #131315;
-  --color-base-300: #2e2d32;
-  --color-base-content: #e5e1e4;
-  --color-primary: #e4e1e6;
-  --color-primary-content: #1b1b1e;
-  --color-secondary: #2a2a2c;
-  --color-secondary-content: #e5e1e4;
-  --color-accent: #34d399;
-  --color-accent-content: #052e1e;
-  --color-neutral: #201f21;
-  --color-neutral-content: #e5e1e4;
-  --color-info: #c8c5cb;
-  --color-info-content: #1b1b1d;
-  --color-success: #34d399;
-  --color-success-content: #052e1e;
-  --color-warning: #fbbf24;
-  --color-warning-content: #2b1d00;
-  --color-error: #ffb4ab;
-  --color-error-content: #690005;
-  --radius-selector: 0.25rem;
-  --radius-field: 0.25rem;
-  --radius-box: 0.375rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
-
 @theme {
-  --font-display: "Red Hat Display", ui-sans-serif, system-ui, sans-serif;
-  --font-body: "Commissioner", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: "Commissioner", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-headline: "Commissioner", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-title: "Commissioner", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-body: "Commissioner", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-label: "Commissioner", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-nav: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --text-body: 15px;
-  --text-body--line-height: 24px;
-  --text-label: 13px;
-  --text-label--line-height: 20px;
-  --text-label--letter-spacing: 0.4px;
-  --text-label--font-weight: 500;
-  --text-button: 14px;
-  --text-button--line-height: 20px;
-  --text-button--letter-spacing: 0.1px;
-  --text-button--font-weight: 500;
-  --text-title: 17px;
-  --text-title--line-height: 24px;
-  --text-title--font-weight: 500;
-  --text-card-title: 22px;
-  --text-card-title--line-height: 28px;
-  --text-card-title--letter-spacing: -0.2px;
-  --text-card-title--font-weight: 500;
-  --text-page-title: 32px;
-  --text-page-title--line-height: 40px;
-  --text-page-title--letter-spacing: -0.5px;
-  --text-page-title--font-weight: 500;
-  --text-page-title-lg: 44px;
-  --text-page-title-lg--line-height: 50px;
-  --text-page-title-lg--letter-spacing: -0.8px;
-  --text-page-title-lg--font-weight: 500;
-  --text-code: 13px;
-  --text-code--line-height: 20px;
-  --text-device-code: 36px;
-  --text-device-code--line-height: 44px;
-
+  /* Monochrome Dark Interface System tokens */
+  --color-canvas: #09090b;
+  --color-on-canvas: #f4f4f5;
   --color-surface: #131315;
+  --color-on-surface: #f4f4f5;
+  --color-surface-elevated: #1b1b1d;
+  --color-on-surface-elevated: #e5e1e4;
+  --color-surface-card: #201f21;
+  --color-on-surface-card: #f4f4f5;
+  --color-surface-recessed: #0e0e10;
+  --color-on-surface-recessed: #e5e1e4;
+  --color-primary: #201f21;
+  --color-on-primary: #f4f4f5;
+  --color-secondary: #1b1b1d;
+  --color-on-secondary: #e5e1e4;
+  --color-border: #2e2d32;
+  --color-nav-bg: #0c0c0c;
+  --color-nav-hover: #242424;
+  --color-ink-primary: #f4f4f5;
+  --color-ink-body: #e5e1e4;
+  --color-ink-secondary: #a1a1aa;
+  --color-ink-dim: #6e6d72;
+  --color-status-online: #34d399;
+  --color-status-warning: #fbbf24;
+  --color-status-error: #ffb4ab;
+
+  /* Compatibility aliases used by auth pages, Lab, and worker-rendered pages. */
   --color-surface-low: #1b1b1d;
   --color-surface-lowest: #0e0e10;
   --color-surface-container: #201f21;
-  --color-surface-high: #2a2a2c;
-  --color-surface-highest: #353437;
+  --color-surface-high: #242424;
+  --color-surface-highest: #2e2d32;
   --color-outline: #2e2d32;
-  --color-ink: #e5e1e4;
-  --color-muted: #c8c5cb;
-  --color-dim: #919095;
+  --color-ink: #f4f4f5;
+  --color-muted: #e5e1e4;
+  --color-dim: #a1a1aa;
   --color-success: #34d399;
-  --color-success-container: #0b291e;
-  --color-on-success-container: #6ee7b7;
+  --color-success-container: #1b1b1d;
+  --color-on-success-container: #e5e1e4;
   --color-warning: #fbbf24;
-  --color-warning-container: #241d0e;
-  --color-on-warning-container: #fde68a;
+  --color-warning-container: #1b1b1d;
+  --color-on-warning-container: #e5e1e4;
   --color-error: #ffb4ab;
-  --color-error-container: #2e1517;
-  --color-on-error-container: #ffdad6;
-  --color-accent: #f5a524;
+  --color-error-container: #201f21;
+  --color-on-error-container: #e5e1e4;
+  --color-accent: #919095;
+  --color-accent-bright: #e5e1e4;
+  --color-accent-tint: rgba(229, 225, 228, 0.06);
+  --color-success-tint: rgba(52, 211, 153, 0.1);
+  --color-warning-tint: rgba(251, 191, 36, 0.1);
+  --color-error-tint: rgba(255, 180, 171, 0.1);
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+
+  --text-headline-lg: 2.25rem;
+  --text-headline-lg--line-height: 1.15;
+  --text-headline-lg--letter-spacing: -0.03em;
+  --text-headline-lg--font-weight: 600;
+  --text-headline-md: 1.25rem;
+  --text-headline-md--line-height: 1.3;
+  --text-headline-md--letter-spacing: -0.02em;
+  --text-headline-md--font-weight: 500;
+  --text-title-md: 1.125rem;
+  --text-title-md--line-height: 1.35;
+  --text-title-md--letter-spacing: -0.015em;
+  --text-title-md--font-weight: 500;
+  --text-body-md: 1rem;
+  --text-body-md--line-height: 1.55;
+  --text-body-md--font-weight: 400;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.5;
+  --text-body-sm--font-weight: 400;
+  --text-label-md: 0.875rem;
+  --text-label-md--line-height: 1.35;
+  --text-label-md--font-weight: 500;
+  --text-label-sm: 0.8125rem;
+  --text-label-sm--line-height: 1.4;
+  --text-label-sm--letter-spacing: 0.01em;
+  --text-label-sm--font-weight: 500;
+  --text-nav-brand: 0.9375rem;
+  --text-nav-brand--line-height: 1.33;
+  --text-nav-brand--letter-spacing: 0.06em;
+  --text-nav-brand--font-weight: 700;
+  --text-nav-link: 0.8125rem;
+  --text-nav-link--line-height: 1.54;
+  --text-nav-link--letter-spacing: 0.08em;
+  --text-nav-link--font-weight: 500;
+  --text-mono-md: 0.875rem;
+  --text-mono-md--line-height: 1.4;
+  --text-mono-md--font-weight: 400;
+  --text-mono-sm: 0.8125rem;
+  --text-mono-sm--line-height: 1.45;
+  --text-mono-sm--font-weight: 400;
+  --text-mono-xs: 0.75rem;
+  --text-mono-xs--line-height: 1.33;
+  --text-mono-xs--letter-spacing: 0.06em;
+  --text-mono-xs--font-weight: 500;
+
+  --text-page-title: 1.875rem;
+  --text-page-title--line-height: 1.2;
+  --text-page-title--letter-spacing: -0.03em;
+  --text-page-title--font-weight: 600;
+  --text-page-title-lg: 1.875rem;
+  --text-page-title-lg--line-height: 1.2;
+  --text-page-title-lg--letter-spacing: -0.03em;
+  --text-page-title-lg--font-weight: 600;
+  --text-auth-title: 1.25rem;
+  --text-auth-title--line-height: 1.3;
+  --text-auth-title--letter-spacing: -0.02em;
+  --text-auth-title--font-weight: 500;
+  --text-brand: 0.9375rem;
+  --text-brand--line-height: 1.33;
+  --text-brand--letter-spacing: -0.01em;
+  --text-brand--font-weight: 500;
+  --text-section: 0.875rem;
+  --text-section--line-height: 1.4;
+  --text-section--font-weight: 500;
+  --text-body: 1rem;
+  --text-body--line-height: 1.55;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.4;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.4;
+  --text-label--letter-spacing: 0;
+  --text-label--font-weight: 500;
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.4;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1.25;
+  --text-button: 0.875rem;
+  --text-button--line-height: 1.3;
+  --text-button--letter-spacing: 0.01em;
+  --text-button--font-weight: 500;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.3;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 500;
+  --text-card-title: 1.125rem;
+  --text-card-title--line-height: 1.35;
+  --text-card-title--letter-spacing: -0.015em;
+  --text-card-title--font-weight: 500;
+  --text-code: 0.875rem;
+  --text-code--line-height: 1.5;
+  --text-device-code: 2.25rem;
+  --text-device-code--line-height: 2.75rem;
 }
 
 @layer base {
@@ -113,20 +177,29 @@
     min-height: 100dvh;
     flex-direction: column;
     background-color: var(--color-surface);
-    color: var(--color-ink);
+    color: var(--color-ink-body);
     font-family: var(--font-body);
-    font-size: 15px;
-    line-height: 1.6;
+    font-size: 14px;
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
   ::selection {
-    background: #f5a524;
-    color: #1b1b1e;
+    background: rgba(229, 225, 228, 0.22);
+    color: #ffffff;
   }
   a,
   button {
     -webkit-tap-highlight-color: transparent;
+  }
+  :where(a, button, summary, [role="button"]):focus-visible {
+    outline: none;
+    box-shadow:
+      0 0 0 1px var(--color-surface),
+      0 0 0 2px var(--color-ink-secondary);
+  }
+  :where(input, select, textarea):focus-visible {
+    outline: none;
   }
   code,
   pre,
@@ -151,5 +224,157 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Focused flow widths and craft tokens (overridable from the dev lab). */
+:root {
+  --focus-connect-width: 380px;
+  --focus-auth-width: 380px;
+  --craft-radius: 6px;
+  --craft-lift: 0.03;
+  --craft-motion: 160ms;
+  --graphite-height: 40px;
+  --tc-motion: 220ms;
+}
+
+.focus-connect {
+  width: 100%;
+  max-width: var(--focus-connect-width);
+}
+
+.focus-auth {
+  width: 100%;
+  max-width: var(--focus-auth-width);
+}
+
+.btn-graphite {
+  padding-block: 0;
+  border-radius: var(--craft-radius);
+  border: 1px solid var(--color-border);
+  background: linear-gradient(180deg, #242424 0%, #131315 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+  color: var(--color-ink-primary);
+  transition:
+    color 120ms ease-out,
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    opacity 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.btn-graphite:hover:not(:disabled) {
+  border-color: var(--color-ink-dim);
+}
+
+.btn-graphite:focus-visible {
+  outline: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 1px var(--color-surface),
+    0 0 0 2px var(--color-ink-secondary);
+}
+
+.btn-graphite:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.btn-graphite:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.btn-h-9 {
+  height: 2.25rem;
+}
+
+.craft-panel {
+  border: 1px solid var(--color-border);
+  border-radius: var(--craft-radius);
+  background: var(--color-surface);
+}
+
+.craft-input {
+  width: 100%;
+  border-radius: var(--craft-radius);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-recessed);
+  color: var(--color-ink-primary);
+  transition:
+    border-color var(--craft-motion) ease,
+    box-shadow var(--craft-motion) ease,
+    background-color var(--craft-motion) ease;
+}
+
+.craft-input::placeholder {
+  color: var(--color-ink-secondary);
+}
+
+.craft-input:focus {
+  border-color: var(--color-ink-secondary);
+  box-shadow: 0 0 0 3px rgba(229, 225, 228, 0.08);
+  outline: none;
+}
+
+.craft-input[aria-invalid="true"] {
+  border-color: var(--color-ink-primary);
+  box-shadow: 0 0 0 3px rgba(229, 225, 228, 0.08);
+}
+
+.craft-banner {
+  border: 1px solid var(--color-border);
+  border-radius: var(--craft-radius);
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.craft-banner-success {
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink-body);
+}
+
+.craft-banner-warning {
+  border-color: var(--color-border);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink-body);
+}
+
+.craft-banner-danger {
+  border-color: var(--color-ink-dim);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink-primary);
+}
+
+.tc-layer {
+  grid-column: 1;
+  grid-row: 1;
+  transition:
+    opacity var(--tc-motion) cubic-bezier(0.22, 1, 0.36, 1),
+    transform var(--tc-motion) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tc-layer[data-active="false"] {
+  pointer-events: none;
+  user-select: none;
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.tc-layer[data-active="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-graphite:active:not(:disabled) {
+    transform: none;
+  }
+  .tc-layer,
+  .tc-layer[data-active="false"] {
+    transform: none;
   }
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { asJson, olGet, olPostJson } from "../api/http.js";
 import { normalizeProject, type ProjectSummary, type RawProject } from "../api/types.js";
 import type { SessionContext } from "../session/context.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { failFrom } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -18,7 +19,7 @@ async function fetchProjects(ctx: SessionContext): Promise<ProjectSummary[]> {
   let raw: RawProject[] | undefined;
   const r1 = await olPostJson(ctx, "api/project", {});
   if (r1.ok) {
-    raw = ((await r1.json()) as ProjectsResponse).projects;
+    raw = (await asJson<ProjectsResponse>(r1, "POST /api/project")).projects;
   } else if (r1.status === 404 || r1.status === 405) {
     const r2 = await olGet(ctx, "user/projects");
     raw = (await asJson<ProjectsResponse>(r2, "GET /user/projects")).projects;
@@ -86,7 +87,7 @@ export function listProjectsTools(): ToolDefinition[] {
             structuredContent: payload,
           };
         } catch (err) {
-          logger.error("list_projects failed", err instanceof Error ? err.message : String(err));
+          logger.error("list_projects failed", errorText(err));
           return failFrom("Failed to list projects", err);
         }
       },

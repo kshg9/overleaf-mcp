@@ -26,9 +26,12 @@ import {
 } from "./activeProject.js";
 import type { Identity } from "./identity.js";
 import { updateCookieJar } from "../util/cookies.js";
-import type { FetchLike } from "../util/fetch.js";
+import { errorText } from "../util/error.js";
+import { defaultFetch, type FetchLike } from "../util/fetch.js";
 import { SerialQueue } from "../util/lock.js";
 import { logger as defaultLogger, type Logger } from "../util/logger.js";
+
+const SOCKET_CLOSED_RE = /socket closed|socket not open/i;
 
 export interface CachedDoc {
   docId: string;
@@ -170,7 +173,7 @@ export class SessionContext implements ProjectSession {
       try {
         await this.hooks.markNeedsReauth(err.message);
       } catch (e) {
-        this.log.error("failed to persist needs_reauth", e instanceof Error ? e.message : e);
+        this.log.error("failed to persist needs_reauth", errorText(e));
       }
     }
     throw err;
@@ -190,13 +193,12 @@ export class SessionContext implements ProjectSession {
   }
 
   async fetch(input: string, init?: RequestInit): Promise<Response> {
-    const fetchFn: FetchLike = this.hooks.fetch ?? ((i, opts) => globalThis.fetch(i, opts));
+    const fetchFn: FetchLike = this.hooks.fetch ?? defaultFetch;
     try {
       return await fetchFn(input, init);
     } catch (err) {
       if (isSessionLevelError(err)) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new OverleafUnavailableError(`Could not reach Overleaf: ${msg}`);
+      throw new OverleafUnavailableError(`Could not reach Overleaf: ${errorText(err)}`);
     }
   }
 
@@ -209,7 +211,7 @@ export class SessionContext implements ProjectSession {
     try {
       await this.hooks.persistCookie(updated);
     } catch (err) {
-      this.log.warn("failed to persist rotated Overleaf cookie", err instanceof Error ? err.message : err);
+      this.log.warn("failed to persist rotated Overleaf cookie", errorText(err));
     }
   }
 
@@ -278,24 +280,16 @@ export class SessionContext implements ProjectSession {
       throw new Error("joinProject did not return a project entity");
     }
     this.docs.clear();
-    // rootFolder is an array containing the single top-level folder.
-    const root = joinedProject.rootFolder?.[0];
-    const entities = root ? flattenTree(root) : [];
+    const tree = projectTreeState(joinedProject);
     const identity = await this.getIdentity();
     const trackChangesOnForMe = isTrackChangesOnForUser(joinedProject, identity.userId);
-    const rootDocId = joinedProject.rootDoc_id;
-    const rootDocPath = rootDocId
-      ? entities.find((e) => e.kind === "doc" && e.id === rootDocId)?.path
-      : undefined;
     this.watchProjectEvents(projectId, identity.userId);
     this.active = {
       projectId,
       name: joinedProject.name ?? "(unnamed)",
       project: joinedProject,
-      entities,
+      ...tree,
       trackChangesOnForMe,
-      rootDocId,
-      rootDocPath,
     };
     return this.active;
   }
@@ -357,11 +351,11 @@ export class SessionContext implements ProjectSession {
   private onSocketRejoined(projectId: string, joinedProject: ProjectEntity | undefined): void {
     const ap = this.active;
     if (!ap || ap.projectId !== projectId || !joinedProject) return;
-    const root = joinedProject.rootFolder?.[0];
+    const tree = projectTreeState(joinedProject);
     ap.project = joinedProject;
-    ap.entities = root ? flattenTree(root) : [];
-    ap.rootDocId = joinedProject.rootDoc_id;
-    ap.rootDocPath = ap.entities.find((e) => e.kind === "doc" && e.id === ap.rootDocId)?.path;
+    ap.entities = tree.entities;
+    ap.rootDocId = tree.rootDocId;
+    ap.rootDocPath = tree.rootDocPath;
     if (this.identity) {
       ap.trackChangesOnForMe = isTrackChangesOnForUser(joinedProject, this.identity.userId);
       this.watchProjectEvents(projectId, this.identity.userId);
@@ -382,13 +376,25 @@ export class SessionContext implements ProjectSession {
     }
   }
 
+  private socketState(socket: OverleafSocket): SocketState {
+    return {
+      socket,
+      publicId: socket.publicId ?? undefined,
+      joinedProject: socket.joinedProject ?? undefined,
+    };
+  }
+
+  private requireSocket(): OverleafSocket {
+    if (!this.socket) {
+      if (this.active) throw new OverleafApiError(0, "", "socket not open");
+      throw new OverleafApiError(0, "", "no active project — call open_project first");
+    }
+    return this.socket;
+  }
+
   async ensureSocketForProject(projectId: string): Promise<SocketState> {
     if (this.socket && this.socket.projectId === projectId && this.socket.isOpen()) {
-      return {
-        socket: this.socket,
-        publicId: this.socket.publicId ?? undefined,
-        joinedProject: this.socket.joinedProject ?? undefined,
-      };
+      return this.socketState(this.socket);
     }
     if (this.socket) {
       this.log.info(`switching project: ${this.socket.projectId} -> ${projectId}`);
@@ -408,11 +414,7 @@ export class SessionContext implements ProjectSession {
     }
     this.socket = s;
     this.scheduleIdleDisconnect();
-    return {
-      socket: s,
-      publicId: s.publicId ?? undefined,
-      joinedProject: s.joinedProject ?? undefined,
-    };
+    return this.socketState(s);
   }
 
   // Snapshot the active project, run an emit, and if it fails because the
@@ -435,7 +437,7 @@ export class SessionContext implements ProjectSession {
       ) {
         throw err;
       }
-      const isClosed = err instanceof Error && /socket closed|socket not open/i.test(err.message);
+      const isClosed = err instanceof Error && SOCKET_CLOSED_RE.test(err.message);
       if (!isClosed || !projectId) throw err;
       this.log.info(`socket op failed (${(err as Error).message}); reconnecting to project ${projectId}`);
       this.disconnectSocket();
@@ -456,7 +458,7 @@ export class SessionContext implements ProjectSession {
         return await op();
       } catch (err2) {
         if (err2 instanceof OverleafAuthError) return this.authFailed(err2);
-        if (err2 instanceof Error && /socket closed|socket not open/i.test(err2.message)) {
+        if (err2 instanceof Error && SOCKET_CLOSED_RE.test(err2.message)) {
           this.disconnectSocket();
         }
         throw err2;
@@ -466,12 +468,8 @@ export class SessionContext implements ProjectSession {
 
   async joinDoc(docId: string): Promise<JoinDocResult> {
     return this.withReconnectingSocket(async () => {
-      if (!this.socket) {
-        if (this.active) throw new OverleafApiError(0, "", "socket not open");
-        throw new OverleafApiError(0, "", "no active project — call open_project first");
-      }
       // The ack returns `[docLinesAscii, version, updates, ranges]`.
-      const ret = await this.socket.emit<[string[], number, unknown[], unknown] | unknown>("joinDoc", [
+      const ret = await this.requireSocket().emit<[string[], number, unknown[], unknown] | unknown>("joinDoc", [
         docId,
         { encodeRanges: true },
       ]);
@@ -491,11 +489,7 @@ export class SessionContext implements ProjectSession {
   async applyOtUpdate(docId: string, update: OtUpdate): Promise<void> {
     await this.withReconnectingSocket(
       async () => {
-        if (!this.socket) {
-          if (this.active) throw new OverleafApiError(0, "", "socket not open");
-          throw new OverleafApiError(0, "", "no active project — call open_project first");
-        }
-        await this.socket.emit("applyOtUpdate", [docId, update]);
+        await this.requireSocket().emit("applyOtUpdate", [docId, update]);
       },
       // After a reconnect, the fresh socket has no docs joined. Re-join so the
       // retried applyOtUpdate hits a socket that knows about this doc. Note:
@@ -508,6 +502,17 @@ export class SessionContext implements ProjectSession {
       },
     );
   }
+}
+
+function projectTreeState(project: ProjectEntity): Pick<ActiveProject, "entities" | "rootDocId" | "rootDocPath"> {
+  // rootFolder is an array containing the single top-level folder.
+  const root = project.rootFolder?.[0];
+  const entities = root ? flattenTree(root) : [];
+  const rootDocId = project.rootDoc_id;
+  const rootDocPath = rootDocId
+    ? entities.find((e) => e.kind === "doc" && e.id === rootDocId)?.path
+    : undefined;
+  return { entities, rootDocId, rootDocPath };
 }
 
 function addFolderTree(ap: ActiveProject, folder: TreeNode, parentFolderId: string): void {

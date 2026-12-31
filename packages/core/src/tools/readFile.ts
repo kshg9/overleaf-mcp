@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { expectOk, olGet } from "../api/http.js";
 import { bytesToBase64, decodeUtf8, utf8ByteLength } from "../util/base64.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -134,8 +135,8 @@ export function readFileTools(): ToolDefinition[] {
               },
             };
           } catch (err) {
-            logger.error("read_file failed", err instanceof Error ? err.message : String(err));
-            return failFrom(`Failed to read '${a.path}'`, err);
+            logger.error("read_file failed", errorText(err));
+            return failFrom(`Failed to read '${resolvedPath}'`, err);
           }
         })(args),
     ),

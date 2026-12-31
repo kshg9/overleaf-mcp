@@ -7,8 +7,12 @@ export function parseSetCookieHeaders(headers: Headers): string[] {
   return single ? [single] : [];
 }
 
+function firstCookiePair(raw: string): string {
+  return raw.split(";")[0]?.trim() ?? "";
+}
+
 function cookieName(pair: string): string {
-  const first = pair.split(";")[0]?.trim() ?? "";
+  const first = firstCookiePair(pair);
   const eq = first.indexOf("=");
   return eq > 0 ? first.slice(0, eq) : "";
 }
@@ -41,7 +45,7 @@ export function mergeSetCookies(existing: string, responseHeaders: Headers): str
   }
   let changed = false;
   for (const sc of raw) {
-    const first = sc.split(";")[0]?.trim() ?? "";
+    const first = firstCookiePair(sc);
     const name = cookieName(first);
     if (!name) continue;
     const lower = name.toLowerCase();
@@ -82,7 +86,7 @@ export function updateCookieJar(jar: string, headers: Headers): string | null {
   }
   let changed = false;
   for (const sc of updates) {
-    const first = sc.split(";")[0]?.trim() ?? "";
+    const first = firstCookiePair(sc);
     const eq = first.indexOf("=");
     if (eq <= 0) continue;
     const name = first.slice(0, eq);

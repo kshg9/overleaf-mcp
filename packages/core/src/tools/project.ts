@@ -8,9 +8,11 @@ import { z } from "zod";
 import { isSessionLevelError } from "../api/errors.js";
 import type { SessionContext } from "../session/context.js";
 import type { ActiveProject, ProjectAccess, ProjectResolution } from "../session/activeProject.js";
+import { errorText } from "../util/error.js";
 import type { ToolResponse } from "./types.js";
 
 export type { ToolResponse };
+export { errorText };
 
 export const projectIdArg = z
   .string()
@@ -21,10 +23,6 @@ export const projectIdArg = z
       "Pass it on every call when MCP sessions may change between calls. " +
       "Writes without it only go to the project last confirmed by open_project or by a write naming it.",
   );
-
-export function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 export function fail(text: string): ToolResponse {
   return { content: [{ type: "text", text }], isError: true };

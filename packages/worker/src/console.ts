@@ -5,7 +5,6 @@
 
 import { OverleafAuthError, OverleafUnavailableError } from "@overleaf-mcp/core";
 import { CredentialConfigError } from "./crypto";
-import { hasValidOrigin } from "./cookies";
 import {
   deleteConnection,
   getConnectionStatus,
@@ -13,32 +12,17 @@ import {
   validateAndEncryptCookie,
 } from "./credentials";
 import { spaResponse } from "./html";
-import { isAdminUser } from "./invites";
+import { readJsonObject, requireValidOrigin, unauthorizedError } from "./http";
+import { isAdminIdentity } from "./invites";
 import { jsonResponse, redirectResponse } from "./responses";
 import { isGitHubConfigured } from "./providers";
 import { allowRate } from "./rateLimit";
 import { clearSessionCookie, deleteSession, getSessionUser } from "./session";
 import { notifyCredentialChanged } from "./user-session-runtime";
+import type { User } from "./users";
 
-async function readJsonObject(request: Request): Promise<Record<string, unknown> | null> {
-  try {
-    const body: unknown = await request.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-    return body as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-}
-
-function unauthorized(): Response {
-  return jsonResponse({ error: "unauthorized", message: "Sign in required." }, 401);
-}
-
-function invalidOrigin(): Response {
-  return jsonResponse(
-    { error: "invalid_origin", message: "The request origin did not match." },
-    403,
-  );
+function publicUser(user: User, env: Env) {
+  return { login: user.login, email: user.email, isAdmin: isAdminIdentity(user, env) };
 }
 
 export function handleHomeShell(_request: Request, env: Env): Response {
@@ -69,7 +53,7 @@ export async function handleConnectShell(request: Request, env: Env): Promise<Re
 export async function handleSessionApi(request: Request, env: Env): Promise<Response> {
   const user = await getSessionUser(request, env);
   return jsonResponse({
-    user: user ? { login: user.login, email: user.email, isAdmin: isAdminUser(user, env) } : null,
+    user: user ? publicUser(user, env) : null,
     githubConfigured: isGitHubConfigured(env),
     mcpResource: env.MCP_RESOURCE,
   });
@@ -78,10 +62,10 @@ export async function handleSessionApi(request: Request, env: Env): Promise<Resp
 /** GET /api/console: signed-in user, Overleaf connection status, MCP URL. */
 export async function handleConsoleApi(request: Request, env: Env): Promise<Response> {
   const user = await getSessionUser(request, env);
-  if (!user) return unauthorized();
+  if (!user) return unauthorizedError();
   const connection = await getConnectionStatus(env.DB, user.id);
   return jsonResponse({
-    user: { login: user.login, email: user.email, isAdmin: isAdminUser(user, env) },
+    user: publicUser(user, env),
     connection,
     mcpResource: env.MCP_RESOURCE,
   });
@@ -89,9 +73,10 @@ export async function handleConsoleApi(request: Request, env: Env): Promise<Resp
 
 /** POST /api/connect/manual: validate, encrypt, and save a pasted cookie. */
 export async function handleConnectManualApi(request: Request, env: Env): Promise<Response> {
-  if (!hasValidOrigin(request)) return invalidOrigin();
+  const originError = requireValidOrigin(request);
+  if (originError) return originError;
   const user = await getSessionUser(request, env);
-  if (!user) return unauthorized();
+  if (!user) return unauthorizedError();
   if (!(await allowRate(env.DB, `connect-manual:${user.id}`, 10, 600))) {
     return jsonResponse(
       { error: "rate_limited", message: "Too many connection attempts. Wait a few minutes and try again." },
@@ -136,9 +121,10 @@ export async function handleConnectManualApi(request: Request, env: Env): Promis
 
 /** POST /api/disconnect: remove the stored Overleaf credential. */
 export async function handleDisconnectApi(request: Request, env: Env): Promise<Response> {
-  if (!hasValidOrigin(request)) return invalidOrigin();
+  const originError = requireValidOrigin(request);
+  if (originError) return originError;
   const user = await getSessionUser(request, env);
-  if (!user) return unauthorized();
+  if (!user) return unauthorizedError();
   await deleteConnection(env.DB, user.id);
   await notifyCredentialChanged(env, user.id);
   return jsonResponse({ ok: true });
@@ -146,7 +132,8 @@ export async function handleDisconnectApi(request: Request, env: Env): Promise<R
 
 /** POST /api/logout: end the console session and clear its cookie. */
 export async function handleLogoutApi(request: Request, env: Env): Promise<Response> {
-  if (!hasValidOrigin(request)) return invalidOrigin();
+  const originError = requireValidOrigin(request);
+  if (originError) return originError;
   await deleteSession(request, env);
   const headers = new Headers();
   headers.append("Set-Cookie", clearSessionCookie(request));

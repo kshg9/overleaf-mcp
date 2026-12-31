@@ -3,6 +3,7 @@ import { z } from "zod";
 import { textToOps, type ShareJsOp } from "../ot/diff.js";
 import { TRACK_MODES } from "../ot/trackedChanges.js";
 import { prepareBaseline, resolveDocForEdit, submitAndVerify } from "../ot/editPipeline.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -127,7 +128,7 @@ export function editFileTools(): ToolDefinition[] {
               },
             };
           } catch (err) {
-            logger.error("edit_file failed", err instanceof Error ? err.message : String(err));
+            logger.error("edit_file failed", errorText(err));
             return failFrom(`Failed to edit '${a.path}'`, err);
           }
         })(args),

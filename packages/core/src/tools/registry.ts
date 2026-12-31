@@ -65,7 +65,7 @@ export async function executeTool(
   name: string,
   rawArgs: unknown,
 ): Promise<ToolResponse> {
-  const def = toolByName.get(name);
+  const def = getToolDefinition(name);
   if (!def) {
     return {
       content: [{ type: "text", text: `Unknown tool: '${name}'.` }],

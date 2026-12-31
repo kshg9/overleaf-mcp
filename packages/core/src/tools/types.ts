@@ -22,6 +22,8 @@ export interface ToolConfig<S extends z.ZodRawShape = z.ZodRawShape> {
   description: string;
   inputSchema: S;
   annotations?: ToolAnnotations;
+  outputSchema?: z.ZodType;
+  ui?: { resourceUri: string };
 }
 
 export interface ToolDefinition<S extends z.ZodRawShape = z.ZodRawShape> {

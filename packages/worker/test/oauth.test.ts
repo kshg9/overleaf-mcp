@@ -239,6 +239,68 @@ describe("MCP server discovery metadata", () => {
     });
   });
 
+  it("advertises an interactive compile viewer UI resource", async () => {
+    const jar: Jar = new Map();
+    const { accessToken } = await completeOAuth(jar, {
+      id: 778,
+      login: "apps",
+      email: "apps@example.com",
+    });
+
+    const modernMeta = {
+      "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+      "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
+      "io.modelcontextprotocol/clientCapabilities": {
+        extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } },
+      },
+    };
+    const headers = {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2026-07-28",
+    };
+
+    const resources = await SELF.fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: { ...headers, "Mcp-Method": "resources/list" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "resources",
+        method: "resources/list",
+        params: { _meta: modernMeta },
+      }),
+    });
+    expect(resources.status, await resources.clone().text()).toBe(200);
+    const listed = parseMcpMessage(await resources.text()).result as {
+      resources?: Array<{ uri: string; mimeType?: string }>;
+    };
+    expect(listed.resources).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ uri: "ui://overleaf-mcp/compile.html", mimeType: "text/html;profile=mcp-app" }),
+      ]),
+    );
+
+    const read = await SELF.fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: { ...headers, "Mcp-Method": "resources/read", "Mcp-Name": "ui://overleaf-mcp/compile.html" },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "read",
+        method: "resources/read",
+        params: { uri: "ui://overleaf-mcp/compile.html", _meta: modernMeta },
+      }),
+    });
+    expect(read.status, await read.clone().text()).toBe(200);
+    const body = parseMcpMessage(await read.text()).result as {
+      contents?: Array<{ text?: string; mimeType?: string }>;
+    };
+    const html = body.contents?.[0]?.text ?? "";
+    expect(html).toContain("<!doctype html>");
+    expect(html).toContain("Compile viewer");
+    expect(html).not.toContain("__COMPILE_APP_HTML__");
+  });
+
   it("serves same-origin SVG and PNG icons without authentication", async () => {
     const svg = await SELF.fetch(`${BASE}/icon.svg`);
     expect(svg.status).toBe(200);
@@ -650,6 +712,77 @@ describe("human sign-in and MCP authorization", () => {
       .bind("1002")
       .first<{ id: string }>();
     expect(userA!.id).not.toBe(userB!.id);
+
+    // A modern client that declares URL elicitation gets an in-chat reconnect
+    // prompt instead of a plain error when no Overleaf cookie is connected.
+    const elicitation = await SELF.fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${b.accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "list_projects",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "elicit",
+        method: "tools/call",
+        params: {
+          name: "list_projects",
+          arguments: {},
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
+            "io.modelcontextprotocol/clientCapabilities": { elicitation: { url: {} } },
+          },
+        },
+      }),
+    });
+    expect(elicitation.status).toBe(200);
+    const elicitationResult = parseMcpMessage(await elicitation.text()).result as {
+      resultType?: string;
+      inputRequests?: Record<string, { method: string; params: { mode: string; url: string } }>;
+      requestState?: string;
+    };
+    expect(elicitationResult).toMatchObject({ resultType: "input_required", requestState: expect.stringMatching(/^v1\./) });
+    expect(elicitationResult.inputRequests?.reconnect).toMatchObject({
+      method: "elicitation/create",
+      params: { mode: "url", url: `${BASE}/console/connect` },
+    });
+    expect(elicitationResult.requestState).toMatch(/^v1\./);
+
+    // A forged requestState is rejected (HMAC + user binding).
+    const forged = await SELF.fetch(`${BASE}/mcp`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${b.accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "list_projects",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: "forged",
+        method: "tools/call",
+        params: {
+          name: "list_projects",
+          arguments: {},
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": { name: "test-client", version: "1.0.0" },
+            "io.modelcontextprotocol/clientCapabilities": { elicitation: { url: {} } },
+          },
+          requestState: "v1.forged.signature",
+        },
+      }),
+    });
+    expect(forged.status).toBe(200);
+    const forgedResult = parseMcpMessage(await forged.text()).result as { isError?: boolean };
+    expect(forgedResult.isError).toBe(true);
 
     await saveEncryptedConnection(env.DB, userA!.id, {
       baseUrl: "https://www.overleaf.com",

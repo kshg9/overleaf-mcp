@@ -7,19 +7,16 @@
 // is identical and lives here.
 
 import type { OtUpdate } from "../api/socket.js";
-import type { SessionContext } from "../session/context.js";
-import type { CachedDoc } from "../session/context.js";
 import type { ActiveProject } from "../session/activeProject.js";
+import type { CachedDoc, SessionContext } from "../session/context.js";
 import type { FlatEntity } from "../api/projectTypes.js";
+import type { ToolResponse } from "../tools/types.js";
+import { errorText } from "../util/error.js";
 import type { ShareJsOp } from "./diff.js";
 import { generateIdSeed, resolveTracking, type TrackMode } from "./trackedChanges.js";
 import { checkBaseline, verifyEdit, type PostEditVerify } from "./verify.js";
 
-export type EditToolResponse = {
-  content: Array<{ type: "text"; text: string }>;
-  isError?: boolean;
-  structuredContent?: Record<string, unknown>;
-};
+export type EditToolResponse = ToolResponse;
 
 export type ResolvedDoc = { ap: ActiveProject; entity: FlatEntity };
 
@@ -142,7 +139,7 @@ export async function submitAndVerify(ctx: SessionContext, opts: SubmitOpts): Pr
   try {
     v = await verifyEdit(ctx, opts.entity.id, opts.preEditText, opts.expectedText, optimisticVersion);
   } catch (e) {
-    verifyError = e instanceof Error ? e.message : String(e);
+    verifyError = errorText(e);
   }
   // Sync cache to the server's actual state — even on verify failure we want
   // the next edit to diff against reality rather than our optimistic prediction.

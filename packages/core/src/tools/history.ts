@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { asJson, olGet } from "../api/http.js";
+import { memberName } from "../api/projectTypes.js";
 import { failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
 
@@ -21,7 +22,16 @@ interface HistoryUpdate {
 interface DiffChunk { u?: string; i?: string; d?: string; meta?: { users?: Array<HistoryUser | null> } }
 
 const userName = (u: HistoryUser | null | undefined) =>
-  u ? [u.first_name, u.last_name].filter(Boolean).join(" ") || u.email || u.id || "unknown" : "unknown";
+  u ? memberName(u) || u.email || u.id || "unknown" : "unknown";
+
+type ProjectOp = NonNullable<HistoryUpdate["project_ops"]>[number];
+
+function describeFileOp(op: ProjectOp): string {
+  if (op.add) return `added ${op.add.pathname}`;
+  if (op.rename) return `renamed ${op.rename.pathname} -> ${op.rename.newPathname}`;
+  if (op.remove) return `removed ${op.remove.pathname}`;
+  return "other";
+}
 
 const HistorySchema = z.object({
   project_id: projectIdArg,
@@ -113,8 +123,7 @@ export function historyTools(): ToolDefinition[] {
               time: u.meta.end_ts ? new Date(u.meta.end_ts).toISOString() : undefined,
               authors: (u.meta.users ?? []).map(userName),
               files: u.pathnames ?? [],
-              file_ops: (u.project_ops ?? []).map((o) =>
-                o.add ? `added ${o.add.pathname}` : o.rename ? `renamed ${o.rename.pathname} -> ${o.rename.newPathname}` : o.remove ? `removed ${o.remove.pathname}` : "other"),
+              file_ops: (u.project_ops ?? []).map(describeFileOp),
               labels: (u.labels ?? []).map((l) => l.comment).filter(Boolean),
               origin: u.meta.origin?.kind,
             }));

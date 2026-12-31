@@ -6,6 +6,7 @@
 import { z } from "zod";
 
 import { isSessionLevelError } from "../api/errors.js";
+import { errorText } from "../util/error.js";
 import { fail, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
 
@@ -67,8 +68,7 @@ export function searchProjectTools(): ToolDefinition[] {
           try {
             re = buildMatcher(a.query, a.regex, a.case_sensitive);
           } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            return fail(`Invalid regular expression: ${msg}`);
+            return fail(`Invalid regular expression: ${errorText(err)}`);
           }
           const needle = a.path_contains?.toLowerCase();
           const docs = ap.entities.filter((e) => e.kind === "doc" && (!needle || e.path.toLowerCase().includes(needle)));
@@ -85,8 +85,7 @@ export function searchProjectTools(): ToolDefinition[] {
             }
           } catch (err) {
             if (isSessionLevelError(err)) throw err;
-            const msg = err instanceof Error ? err.message : String(err);
-            return fail(`Search failed after ${docsSearched} docs: ${msg}`);
+            return fail(`Search failed after ${docsSearched} docs: ${errorText(err)}`);
           }
           const truncated = results.length >= a.max_results;
           const lines = results.map((r) => `${r.path}:${r.line}:${r.col}: ${r.text.trim()}`);

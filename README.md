@@ -80,3 +80,9 @@ pnpm run dev            # build + wrangler dev (needs packages/worker/.dev.vars)
 Copy `packages/worker/.dev.vars.example` to `packages/worker/.dev.vars` for
 local secrets, and register `http://localhost:8787/auth/github/callback` as a
 second callback URL on the GitHub OAuth app.
+
+`pnpm run dev` builds with `OVERLEAF_LAB=1`, which adds the dev-only `/lab` route:
+side-by-side previews of the auth, connect, and consent flows plus the tracked
+changes visualizer with live `@kitlangton/knobs` controls. Production builds omit
+the lab route and its dependencies; set `OVERLEAF_LAB=1` explicitly to preview
+it with `pnpm --filter @overleaf-mcp/worker build`.

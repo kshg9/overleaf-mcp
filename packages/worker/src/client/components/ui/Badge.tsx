@@ -4,15 +4,15 @@ import { cx } from "../../utils/cx";
 export type BadgeVariant = "success" | "error" | "neutral";
 
 const STYLES: Record<BadgeVariant, string> = {
-  success: "border-outline bg-success-container text-on-success-container",
-  error: "border-outline bg-error-container text-on-error-container",
-  neutral: "border-outline bg-surface-container text-muted",
+  success: "border-border bg-surface-card text-ink-body",
+  error: "border-border bg-surface-card text-ink-body",
+  neutral: "border-border bg-surface-card text-ink-secondary",
 };
 
 const DOTS: Record<BadgeVariant, string> = {
-  success: "bg-success",
-  error: "bg-error",
-  neutral: "bg-dim",
+  success: "bg-status-online",
+  error: "bg-status-warning",
+  neutral: "bg-ink-dim",
 };
 
 export function Badge(props: { variant?: BadgeVariant; children?: JSX.Element }) {
@@ -21,7 +21,7 @@ export function Badge(props: { variant?: BadgeVariant; children?: JSX.Element })
     <span
       role="status"
       class={cx(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-label",
+        "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 font-mono text-mono-xs",
         STYLES[variant()],
       )}
     >

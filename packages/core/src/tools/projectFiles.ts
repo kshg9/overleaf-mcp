@@ -12,7 +12,6 @@ import {
   folderIdForPath,
   relocateEntity,
   removeEntity,
-  rootFolderId,
   type ActiveProject,
 } from "../session/activeProject.js";
 import type { SessionContext } from "../session/context.js";
@@ -253,7 +252,7 @@ export function projectFilesTools(): ToolDefinition[] {
           try {
             const entity = ctx.findByPath(a.path);
             if (!entity) return fail(`Path not found: '${a.path}'.`);
-            const folderId = folderIdForPath(ap, a.to_folder) ?? (a.to_folder === "" ? rootFolderId(ap) : undefined);
+            const folderId = folderIdForPath(ap, a.to_folder);
             if (!folderId) return fail(`Folder not found: '${a.to_folder}'.`);
             const res = await olPostJson(ctx, `project/${ap.projectId}/${entity.kind}/${entity.id}/move`, { folder_id: folderId }, {}, { csrfInBody: false });
             await expectOk(res, `POST /${entity.kind}/${entity.id}/move`);

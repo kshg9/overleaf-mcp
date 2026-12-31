@@ -3,6 +3,7 @@ import { z } from "zod";
 import { asJson, expectOk, olGet, olPostJson } from "../api/http.js";
 import type { CompileResponse, OutputFile } from "../api/compileTypes.js";
 import type { SessionContext } from "../session/context.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { fail, failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -49,8 +50,12 @@ function buildOutputUrl(file: OutputFile, last: CompileResponse): string {
   return qs ? `${base}${sep}${qs}` : base;
 }
 
+function findOutputFile(last: CompileResponse, name: string): OutputFile | undefined {
+  return last.outputFiles?.find((f) => f.path === name);
+}
+
 async function fetchOutputFile(ctx: SessionContext, last: CompileResponse, name: string): Promise<string | undefined> {
-  const file = last.outputFiles?.find((f) => f.path === name);
+  const file = findOutputFile(last, name);
   if (!file) return undefined;
   const path = buildOutputUrl(file, last);
   const res = await olGet(ctx, path);
@@ -133,8 +138,8 @@ export function compileTools(): ToolDefinition[] {
             const res = await olPostJson(ctx, `project/${ap.projectId}/compile?auto_compile=true`, body);
             const result = await asJson<CompileResponse>(res, `POST project/${ap.projectId}/compile`);
             ctx.setLastCompile(result);
-            const pdf = result.outputFiles?.find((f) => f.path === "output.pdf");
-            const logFile = result.outputFiles?.find((f) => f.path === "output.log");
+            const pdf = findOutputFile(result, "output.pdf");
+            const logFile = findOutputFile(result, "output.log");
             let errorCount = 0;
             let warningCount = 0;
             let errorLines: string[] = [];
@@ -152,7 +157,7 @@ export function compileTools(): ToolDefinition[] {
                   warningCount = summarized.warnings;
                 }
               } catch (logErr) {
-                logger.warn("compile: log fetch failed; not fatal", logErr instanceof Error ? logErr.message : logErr);
+                logger.warn("compile: log fetch failed; not fatal", errorText(logErr));
               }
             }
             const summary = {
@@ -189,7 +194,7 @@ export function compileTools(): ToolDefinition[] {
               structuredContent: summary,
             };
           } catch (err) {
-            logger.error("compile failed", err instanceof Error ? err.message : String(err));
+            logger.error("compile failed", errorText(err));
             return failFrom("Compile failed", err);
           }
         })(args),
@@ -213,7 +218,7 @@ export function compileTools(): ToolDefinition[] {
           if (!last) {
             return fail("No compile has been run for the open project yet. Call `compile` first.");
           }
-          const logFile = last.outputFiles?.find((f: OutputFile) => f.path === "output.log");
+          const logFile = findOutputFile(last, "output.log");
           if (!logFile) {
             return fail("The last compile produced no output.log (it may have failed before reaching LaTeX).");
           }
@@ -244,7 +249,7 @@ export function compileTools(): ToolDefinition[] {
               },
             };
           } catch (err) {
-            logger.error("read_log failed", err instanceof Error ? err.message : String(err));
+            logger.error("read_log failed", errorText(err));
             return failFrom("Failed to fetch output.log", err);
           }
         })(args),
@@ -273,7 +278,8 @@ export function compileTools(): ToolDefinition[] {
             const log = await fetchOutputLog(ctx, last).catch(() => undefined);
             const pageCount = log ? pageCountFromLog(log) : undefined;
             let labels = parseAuxLabels(aux);
-            if (a.label_prefix) labels = labels.filter((l) => l.label.startsWith(a.label_prefix as string));
+            const prefix = a.label_prefix;
+            if (prefix) labels = labels.filter((l) => l.label.startsWith(prefix));
             const lines = labels.map((l) => `p.${l.page}  ${l.label}  (${l.number}${l.title ? `: ${l.title}` : ""})`);
             return {
               content: [{ type: "text", text: `${labels.length} label(s)${pageCount ? `, PDF has ${pageCount} pages` : ""}:\n${lines.join("\n")}` }],

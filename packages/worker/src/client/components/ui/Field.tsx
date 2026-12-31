@@ -41,7 +41,7 @@ export function Textarea(props: {
       value={props.value}
       onInput={props.onInput}
       class={cx(
-        "w-full rounded-md border border-outline bg-surface-lowest px-4 py-3 font-mono text-code text-ink placeholder:text-dim transition-colors focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20",
+        "w-full rounded-md border border-outline bg-surface-lowest px-4 py-3 font-mono text-code text-ink placeholder:text-dim transition-colors focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20",
         props.class,
       )}
     />

@@ -1,53 +1,62 @@
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import type { AuthorizeInfo } from "../api";
-import { Alert } from "./ui/Alert";
-import { Card } from "./ui/Card";
-import { Code } from "./ui/Code";
+import { connectionLabel as describeConnection } from "../utils/connection";
+import { FocusBanner } from "./focus/FocusedFlow";
 
 export function ConsentSummary(props: { info: AuthorizeInfo }) {
+  const connection = () => props.info.connection;
+  const connectionLabel = () => describeConnection(connection());
+
   return (
-    <Card>
-      <div class="flex flex-col gap-3">
-        <p class="text-pretty text-body text-muted">
+    <>
+      <div class="w-full divide-y divide-outline rounded-md border border-outline bg-surface">
+        <div class="flex items-start gap-3 px-3.5 py-3">
+          <span class="mt-0.5 shrink-0 rounded-sm border border-outline bg-surface-low px-1.5 py-0.5 font-mono text-micro uppercase text-ink">
+            mcp
+          </span>
+          <div class="min-w-0 text-ui leading-snug text-muted">
+            <p>
+              Use Overleaf tools via{" "}
+              <span class="break-all font-mono text-ink">{props.info.mcpResource}</span>.
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-meta">
+          <span class="shrink-0 text-dim">Overleaf</span>
           <Show
-            when={props.info.details.clientDomain}
-            fallback={<>This app registered itself; its name is not verified.</>}
+            when={connection()?.state === "connected"}
+            fallback={
+              <span class="inline-flex min-w-0 items-center gap-1.5 font-mono text-dim">
+                <span class="h-1.5 w-1.5 shrink-0 rounded-full border border-dim" aria-hidden="true" />
+                <span class="truncate">{connectionLabel()}</span>
+              </span>
+            }
           >
-            Published by{" "}
-            <span class="font-medium text-ink">{props.info.details.clientDomain}</span>.
+            <span class="inline-flex min-w-0 items-center gap-1.5 font-mono text-ink">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden="true" />
+              <span class="truncate">{connectionLabel()}</span>
+            </span>
           </Show>
-        </p>
-        <p class="text-pretty text-body text-muted">
-          This app is asking to act on your account through <Code>{props.info.mcpResource}</Code>.
-          Access will be sent to{" "}
-          <span class="font-medium text-ink">{props.info.details.redirectHost}</span>.
-        </p>
-        <Show when={props.info.details.redirectIsLoopback}>
-          <Alert variant="warning">
-            <strong>This sends access to an app on your computer.</strong> Continue only if you
-            just started signing in from it.
-          </Alert>
-        </Show>
+        </div>
       </div>
 
-      <div class="flex flex-col gap-2">
-        <h2 class="font-display text-card-title font-medium tracking-tight text-ink">
-          Requested permissions
-        </h2>
-        <ul class="list-disc pl-5 text-body text-muted">
-          <For each={props.info.details.scope} fallback={<li>(no scopes)</li>}>
-            {(scope) => (
-              <li>
-                <Code>{scope}</Code>
-              </li>
-            )}
-          </For>
-        </ul>
-        <p class="text-pretty text-label text-dim">
-          The approved scope lets the client use the Overleaf tools available on this service on
-          your behalf. You can revoke access by removing the client later.
-        </p>
-      </div>
-    </Card>
+      <p class="mt-3 text-meta leading-snug text-dim">
+        <Show when={props.info.details.clientDomain} fallback="Unverified client.">
+          Published by{" "}
+          <span class="font-medium text-muted">{props.info.details.clientDomain}</span>.
+        </Show>{" "}
+        Access will be sent to{" "}
+        <span class="font-medium text-muted">{props.info.details.redirectHost}</span>.
+      </p>
+
+      <Show when={props.info.details.redirectIsLoopback}>
+        <div class="mt-3">
+          <FocusBanner tone="warning">
+            <span class="font-medium">This sends access to an app on your computer.</span> Continue
+            only if you just started signing in from it.
+          </FocusBanner>
+        </div>
+      </Show>
+    </>
   );
 }

@@ -16,6 +16,7 @@ import {
 import { isAdminIdentity, isInviteOnly, maxUsersLimit } from "./invites";
 import { clientIp, allowRate } from "./rateLimit";
 import { createSession, sessionCookie } from "./session";
+import { safeLocalNext } from "./shared/navigation";
 import { signInOrRegisterUser } from "./users";
 
 const LOGIN_STATE_COOKIE = "overleaf_mcp_login_state";
@@ -27,24 +28,21 @@ interface ConsoleLoginRecord {
   invite?: string;
 }
 
-/** Only allow redirects back to a local path or /authorize query on this site. */
-export function safeNextPath(next: string | null, fallback = "/console"): string {
-  if (!next || next.length > 2000) return fallback;
-  if (!next.startsWith("/") || next.startsWith("//") || next.includes("\\")) return fallback;
-  if (/[\u0000-\u001f]/.test(next)) return fallback;
-  return next;
-}
-
 /** GET /login/github?next=: start console sign-in through GitHub. */
 export async function startConsoleLogin(request: Request, env: Env): Promise<Response> {
   if (!isGitHubConfigured(env)) {
     return errorPage(env, "Sign-in unavailable", "GitHub sign-in is not configured.", 503);
   }
   if (!(await allowRate(env.DB, `login-start:${clientIp(request)}`, 30, 600))) {
-    return errorPage(env, "Too many requests", "Too many sign-in attempts. Wait a few minutes and try again.", 429);
+    return errorPage(
+      env,
+      "Too many requests",
+      "Too many sign-in attempts. Wait a few minutes and try again.",
+      429,
+    );
   }
   const url = new URL(request.url);
-  const next = safeNextPath(url.searchParams.get("next"), "/console");
+  const next = safeLocalNext(url.searchParams.get("next"), "/console");
   const invite = url.searchParams.get("invite")?.trim() || undefined;
   const state = randomToken(16);
   const verifier = randomToken(32);
@@ -58,15 +56,11 @@ export async function startConsoleLogin(request: Request, env: Env): Promise<Res
     "Set-Cookie",
     serializeCookie(LOGIN_STATE_COOKIE, state, request, { maxAgeSeconds: LOGIN_TTL_SECONDS }),
   );
-  headers.set(
-    "Location",
-    buildGitHubAuthorizeUrl(env, {
-      state,
-      codeChallenge: await sha256Base64Url(verifier),
-    }),
-  );
-  headers.set("Cache-Control", "no-store");
-  return new Response(null, { status: 302, headers });
+  const authorizeUrl = buildGitHubAuthorizeUrl(env, {
+    state,
+    codeChallenge: await sha256Base64Url(verifier),
+  });
+  return redirectResponse(authorizeUrl, headers);
 }
 
 export async function finishConsoleLogin(request: Request, env: Env): Promise<Response> {
@@ -74,6 +68,11 @@ export async function finishConsoleLogin(request: Request, env: Env): Promise<Re
   const state = url.searchParams.get("state");
   const cookieState = readCookie(request.headers.get("Cookie"), LOGIN_STATE_COOKIE);
   const clearStateCookie = clearCookie(LOGIN_STATE_COOKIE, request);
+  const clearStateHeaders = () => {
+    const headers = new Headers();
+    headers.append("Set-Cookie", clearStateCookie);
+    return headers;
+  };
 
   if (!state || state !== cookieState) {
     return errorPage(env, "Sign-in failed", "The sign-in state did not match. Start again.");
@@ -100,9 +99,7 @@ export async function finishConsoleLogin(request: Request, env: Env): Promise<Re
   }
 
   if (url.searchParams.get("error")) {
-    const headers = new Headers();
-    headers.append("Set-Cookie", clearStateCookie);
-    return redirectResponse("/login?error=Sign-in+was+cancelled", headers);
+    return redirectResponse("/login?error=Sign-in+was+cancelled", clearStateHeaders());
   }
   const code = url.searchParams.get("code");
   if (!code) {
@@ -122,21 +119,25 @@ export async function finishConsoleLogin(request: Request, env: Env): Promise<Re
       isAdmin: isAdminIdentity(profile, env),
     });
     if (!result.ok) {
-      const response = errorPage(env, "Invite required", result.error, 403);
-      response.headers.append("Set-Cookie", clearStateCookie);
-      return response;
+      return redirectResponse(
+        `/invite-required?reason=${encodeURIComponent(result.error)}`,
+        clearStateHeaders(),
+      );
     }
     const sessionToken = await createSession(env.DB, result.user.id);
-
-    const headers = new Headers();
-    headers.append("Set-Cookie", clearStateCookie);
+    const headers = clearStateHeaders();
     headers.append("Set-Cookie", sessionCookie(request, sessionToken));
-    return redirectResponse(safeNextPath(record.next), headers);
+    return redirectResponse(safeLocalNext(record.next, "/console"), headers);
   } catch (error) {
     if (error instanceof ProviderAuthError) {
       return errorPage(env, "Sign-in failed", error.message);
     }
     console.error("Console sign-in failed", error);
-    return errorPage(env, "Sign-in failed", "Something went wrong while signing in. Try again.", 500);
+    return errorPage(
+      env,
+      "Sign-in failed",
+      "Something went wrong while signing in. Try again.",
+      500,
+    );
   }
 }

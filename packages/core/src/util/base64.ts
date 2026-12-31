@@ -27,27 +27,32 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export class Base64Error extends Error {}
+export class Base64Error extends Error {
+  constructor(message = "content_base64 is not valid base64.") {
+    super(message);
+    this.name = "Base64Error";
+  }
+}
 
 export function base64ToBytes(input: string): Uint8Array {
   const clean = input.replace(/\s+/g, "");
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) {
-    throw new Base64Error("content_base64 is not valid base64.");
+    throw new Base64Error();
   }
   const padIndex = clean.indexOf("=");
   const body = padIndex >= 0 ? clean.slice(0, padIndex) : clean;
   if (padIndex >= 0 && (clean.length % 4 !== 0 || clean.length - padIndex > 2)) {
-    throw new Base64Error("content_base64 is not valid base64.");
+    throw new Base64Error();
   }
   if (body.length % 4 === 1) {
-    throw new Base64Error("content_base64 is not valid base64.");
+    throw new Base64Error();
   }
   const padded = body + "=".repeat((4 - (body.length % 4)) % 4);
   let binary: string;
   try {
     binary = atob(padded);
   } catch {
-    throw new Base64Error("content_base64 is not valid base64.");
+    throw new Base64Error();
   }
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);

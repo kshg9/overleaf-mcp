@@ -8,6 +8,8 @@ import { checkBaseline } from "../ot/verify.js";
 import { resolveDocForEdit } from "../ot/editPipeline.js";
 import { findAllIndices, lineOf } from "./findAndReplace.js";
 import type { CommentThread, ThreadsByIdResponse, RangesResponse } from "../api/commentTypes.js";
+import { memberName } from "../api/projectTypes.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { fail, failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -30,13 +32,21 @@ interface EnrichedThread {
   full_thread?: CommentThread;
 }
 
+async function fetchThreads(ctx: SessionContext, projectId: string): Promise<ThreadsByIdResponse> {
+  const res = await olGet(ctx, `project/${projectId}/threads`);
+  return await asJson<ThreadsByIdResponse>(res, "GET /threads");
+}
+
+async function fetchRanges(ctx: SessionContext, projectId: string): Promise<RangesResponse> {
+  const res = await olGet(ctx, `project/${projectId}/ranges`);
+  return await asJson<RangesResponse>(res, "GET /ranges");
+}
+
 async function fetchThreadsEnriched(ctx: SessionContext, projectId: string, docPaths: Map<string, string>): Promise<EnrichedThread[]> {
-  const [threadsRes, rangesRes] = await Promise.all([
-    olGet(ctx, `project/${projectId}/threads`),
-    olGet(ctx, `project/${projectId}/ranges`),
+  const [threads, ranges] = await Promise.all([
+    fetchThreads(ctx, projectId),
+    fetchRanges(ctx, projectId),
   ]);
-  const threads = await asJson<ThreadsByIdResponse>(threadsRes, "GET /threads");
-  const ranges = await asJson<RangesResponse>(rangesRes, "GET /ranges");
 
   // Map thread_id -> {doc_id, op}
   const threadAnchors = new Map<string, { doc_id: string; p: number; c: string }>();
@@ -53,9 +63,7 @@ async function fetchThreadsEnriched(ctx: SessionContext, projectId: string, docP
     const first = messages[0];
     const last = messages[messages.length - 1];
     const preview = last?.content ? last.content.slice(0, 120) : undefined;
-    const authorName = first?.user
-      ? `${first.user.first_name ?? ""} ${first.user.last_name ?? ""}`.trim() || first.user.email
-      : undefined;
+    const authorName = first?.user ? memberName(first.user) || first.user.email : undefined;
     out.push({
       thread_id: threadId,
       doc_id: anchor?.doc_id,
@@ -68,6 +76,7 @@ async function fetchThreadsEnriched(ctx: SessionContext, projectId: string, docP
       first_author: authorName,
       last_updated: last?.timestamp ?? first?.timestamp,
       preview,
+      full_thread: thread,
     });
   }
   // Sort by most recently updated.
@@ -112,11 +121,11 @@ const ThreadStateSchema = ThreadIdSchema.extend({
 // routes still need a doc id, and any doc of the project works for them (the
 // doc-updater has no comment to touch), so fall back to the root doc.
 async function threadDocId(ctx: SessionContext, ap: ActiveProject, threadId: string): Promise<string> {
-  const ranges = await asJson<RangesResponse>(await olGet(ctx, `project/${ap.projectId}/ranges`), "GET /ranges");
+  const ranges = await fetchRanges(ctx, ap.projectId);
   for (const docRange of ranges) {
     if (docRange.ranges?.comments?.some((c) => c.op.t === threadId)) return docRange.id;
   }
-  const threads = await asJson<ThreadsByIdResponse>(await olGet(ctx, `project/${ap.projectId}/threads`), "GET /threads");
+  const threads = await fetchThreads(ctx, ap.projectId);
   if (!threads[threadId]) throw new Error(`Thread '${threadId}' not found in this project. Check the id with list_comments.`);
   const fallback = ap.rootDocId ?? ap.entities.find((e) => e.kind === "doc")?.id;
   if (!fallback) throw new Error(`Thread '${threadId}' is orphaned and the project has no doc to address it through.`);
@@ -188,7 +197,7 @@ export function newThreadId(): string {
 }
 
 async function anchoredDocIds(ctx: SessionContext, projectId: string, threadId: string): Promise<string[]> {
-  const ranges = await asJson<RangesResponse>(await olGet(ctx, `project/${projectId}/ranges`), "GET /ranges");
+  const ranges = await fetchRanges(ctx, projectId);
   return ranges.filter((d) => d.ranges?.comments?.some((c) => c.op.t === threadId)).map((d) => d.id);
 }
 
@@ -278,7 +287,7 @@ export function commentsTools(): ToolDefinition[] {
               structuredContent: payload,
             };
           } catch (err) {
-            logger.error("list_comments failed", err instanceof Error ? err.message : String(err));
+            logger.error("list_comments failed", errorText(err));
             return failFrom("Failed to list comments", err);
           }
         })(args),
@@ -297,8 +306,7 @@ export function commentsTools(): ToolDefinition[] {
       async (ctx, args) =>
         projectTool<z.infer<typeof ThreadIdSchema>>(ctx, "read", async (a, ap) => {
           try {
-            const r = await olGet(ctx, `project/${ap.projectId}/threads`);
-            const all = await asJson<ThreadsByIdResponse>(r, "GET /threads");
+            const all = await fetchThreads(ctx, ap.projectId);
             const t = all[a.thread_id];
             if (!t) return fail(`Thread '${a.thread_id}' not found in this project.`);
             return {

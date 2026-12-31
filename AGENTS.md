@@ -81,11 +81,16 @@ connection maps to `NO_OVERLEAF_CONNECTION`.
 
 ```sh
 pnpm run check           # typecheck + all tests (core and worker)
-pnpm run build           # core build + Vite client build into packages/worker/dist/client
+pnpm run build           # core + Vite client + single-file MCP App (embedded in compile-app-html.ts)
 pnpm run dev             # build + wrangler dev (needs packages/worker/.dev.vars)
 pnpm run deploy          # build + wrangler deploy
 pnpm run deploy:dry-run  # build + wrangler deploy --dry-run
 ```
+
+Protocol / UX features live in `packages/worker/src/mcpElicitation.ts`
+(MRTR URL-mode elicitation for Overleaf reconnect) and
+`packages/worker/src/client/app/` (the SolidJS MCP App, registered as
+a `ui://` resource in `src/index.ts`).
 
 Run `wrangler` commands from `packages/worker` (or via the root scripts); from
 the workspace root directly, Wrangler refuses to guess the workspace app.

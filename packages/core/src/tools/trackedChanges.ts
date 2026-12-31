@@ -3,10 +3,11 @@ import { z } from "zod";
 import { asJson, expectOk, olGet, olPostJson } from "../api/http.js";
 import { docPathById, type ActiveProject } from "../session/activeProject.js";
 import type { RangesResponse } from "../api/commentTypes.js";
-import type { MemberEntity } from "../api/projectTypes.js";
+import { memberName, type MemberEntity } from "../api/projectTypes.js";
 import type { OtUpdate } from "../api/socket.js";
 import type { SessionContext } from "../session/context.js";
 import { generateIdSeed } from "../ot/trackedChanges.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { fail, failFrom, projectIdArg, projectTool } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -28,8 +29,7 @@ function memberMap(ap: ActiveProject): Map<string, { name?: string; email?: stri
   const m = new Map<string, { name?: string; email?: string }>();
   const add = (u: MemberEntity | undefined) => {
     if (!u?._id) return;
-    const name = [u.first_name, u.last_name].filter(Boolean).join(" ") || undefined;
-    m.set(u._id, { name, email: u.email });
+    m.set(u._id, { name: memberName(u), email: u.email });
   };
   add(ap.project.owner);
   for (const u of ap.project.members ?? []) add(u);
@@ -39,6 +39,15 @@ function memberMap(ap: ActiveProject): Map<string, { name?: string; email?: stri
 async function fetchAllRanges(ctx: SessionContext, projectId: string): Promise<RangesResponse> {
   const res = await olGet(ctx, `project/${projectId}/ranges`);
   return await asJson<RangesResponse>(res, "GET /ranges");
+}
+
+async function fetchProjectChanges(
+  ctx: SessionContext,
+  ap: ActiveProject,
+): Promise<{ all: FlatChange[]; pathMap: Map<string, string> }> {
+  const ranges = await fetchAllRanges(ctx, ap.projectId);
+  const pathMap = docPathById(ap);
+  return { all: flattenChanges(ranges, pathMap, memberMap(ap)), pathMap };
 }
 
 function flattenChanges(
@@ -84,7 +93,8 @@ export interface ChangeFilter {
 export function filterChanges(all: FlatChange[], f: ChangeFilter): FlatChange[] {
   let out = all;
   if (f.author_email) out = out.filter((c) => c.author_email === f.author_email);
-  if (f.author_id_endswith) out = out.filter((c) => (c.user_id ?? "").endsWith(f.author_id_endswith as string));
+  const suffix = f.author_id_endswith;
+  if (suffix) out = out.filter((c) => (c.user_id ?? "").endsWith(suffix));
   if (f.path_contains) {
     const needle = f.path_contains.toLowerCase();
     out = out.filter((c) => (c.doc_path ?? "").toLowerCase().includes(needle));
@@ -140,7 +150,12 @@ export function selectChanges(all: FlatChange[], args: SelectArgs): { ok: true; 
   if (args.change_ids && (filtered || args.all)) return { ok: false, error: "Pass either change_ids or filters/all, not both." };
   if (args.change_ids) {
     const wanted = new Set(args.change_ids);
-    return { ok: true, changes: all.filter((c) => wanted.has(c.change_id)), missing: args.change_ids.filter((id) => !all.some((c) => c.change_id === id)) };
+    const present = new Set(all.map((c) => c.change_id));
+    return {
+      ok: true,
+      changes: all.filter((c) => wanted.has(c.change_id)),
+      missing: args.change_ids.filter((id) => !present.has(id)),
+    };
   }
   if (!filtered && !args.all) return { ok: false, error: "Nothing selected: pass change_ids, at least one filter, or all: true." };
   return { ok: true, changes: filterChanges(all, args), missing: [] };
@@ -195,24 +210,22 @@ export function trackedChangesTools(): ToolDefinition[] {
       async (ctx, args) =>
         projectTool<z.infer<typeof ListSchema>>(ctx, "read", async (a, ap) => {
           try {
-            const ranges = await fetchAllRanges(ctx, ap.projectId);
-            const pathMap = docPathById(ap);
-            const members = memberMap(ap);
-            const all = filterChanges(flattenChanges(ranges, pathMap, members), a);
-            all.sort((a2, b) => (b.timestamp ? Date.parse(b.timestamp) : 0) - (a2.timestamp ? Date.parse(a2.timestamp) : 0));
-            const truncated = all.length > a.limit;
-            const shown = all.slice(0, a.limit).map((c) => ({
+            const { all } = await fetchProjectChanges(ctx, ap);
+            const filtered = filterChanges(all, a);
+            filtered.sort((a2, b) => (b.timestamp ? Date.parse(b.timestamp) : 0) - (a2.timestamp ? Date.parse(a2.timestamp) : 0));
+            const truncated = filtered.length > a.limit;
+            const shown = filtered.slice(0, a.limit).map((c) => ({
               ...c,
               text: a.full_text ? c.text : c.text.slice(0, 200),
               text_truncated: !a.full_text && c.text.length > 200,
             }));
-            const payload = { count: shown.length, total_matched: all.length, truncated, changes: shown };
+            const payload = { count: shown.length, total_matched: filtered.length, truncated, changes: shown };
             return {
               content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
               structuredContent: payload,
             };
           } catch (err) {
-            logger.error("list_tracked_changes failed", err instanceof Error ? err.message : String(err));
+            logger.error("list_tracked_changes failed", errorText(err));
             return failFrom("Failed", err);
           }
         })(args),
@@ -229,9 +242,8 @@ export function trackedChangesTools(): ToolDefinition[] {
       async (ctx, args) =>
         projectTool<z.infer<typeof AcceptSchema>>(ctx, "write", async (a, ap) => {
           try {
-            const ranges = await fetchAllRanges(ctx, ap.projectId);
-            const pathMap = docPathById(ap);
-            const sel = selectChanges(flattenChanges(ranges, pathMap, memberMap(ap)), a);
+            const { all, pathMap } = await fetchProjectChanges(ctx, ap);
+            const sel = selectChanges(all, a);
             if (!sel.ok) return fail(sel.error);
             const unknown = sel.missing;
             if (sel.changes.length === 0) {
@@ -252,7 +264,7 @@ export function trackedChangesTools(): ToolDefinition[] {
               structuredContent: { accepted, docs: docResults, unknown },
             };
           } catch (err) {
-            logger.error("accept_changes failed", err instanceof Error ? err.message : String(err));
+            logger.error("accept_changes failed", errorText(err));
             return failFrom("Failed", err);
           }
         })(args),
@@ -270,10 +282,8 @@ export function trackedChangesTools(): ToolDefinition[] {
         projectTool<z.infer<typeof RejectSchema>>(ctx, "write", async (a, ap) => {
           try {
             // Find the full change records (need position and text to invert).
-            const ranges = await fetchAllRanges(ctx, ap.projectId);
-            const pathMap = docPathById(ap);
-            const members = memberMap(ap);
-            const sel = selectChanges(flattenChanges(ranges, pathMap, members), a);
+            const { all, pathMap } = await fetchProjectChanges(ctx, ap);
+            const sel = selectChanges(all, a);
             if (!sel.ok) return fail(sel.error);
             const matches = sel.changes;
             const missing = sel.missing;
@@ -300,7 +310,7 @@ export function trackedChangesTools(): ToolDefinition[] {
               structuredContent: { rejected, docs: docResults, missing },
             };
           } catch (err) {
-            logger.error("reject_changes failed", err instanceof Error ? err.message : String(err));
+            logger.error("reject_changes failed", errorText(err));
             return failFrom("Failed", err);
           }
         })(args),

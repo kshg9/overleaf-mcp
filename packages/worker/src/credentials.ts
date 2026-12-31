@@ -204,7 +204,7 @@ export async function validateAndEncryptCookie(
   userId: string,
   rawCookie: string,
 ): Promise<ValidatedOverleaf> {
-  const cookie = typeof rawCookie === "string" ? normalizeCookieInput(rawCookie) : "";
+  const cookie = normalizeCookieInput(rawCookie);
   if (cookie.length === 0 || cookie.length > 16_384) {
     throw new Error("Cookie value is empty or too large.");
   }

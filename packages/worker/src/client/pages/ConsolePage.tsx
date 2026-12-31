@@ -46,7 +46,11 @@ export function ConsolePage() {
 
   return (
     <AppShell user={info()?.user ?? null} active="console">
-      <PageHeading eyebrow="Workspace · Session Control" title="Console" />
+      <PageHeading
+        eyebrow="Workspace · Session Control"
+        title="Console"
+        description="Your private Overleaf connection and the MCP endpoint clients connect to."
+      />
       <Show
         when={info()}
         fallback={
@@ -63,14 +67,14 @@ export function ConsolePage() {
             <Show when={flash()}>
               <Alert variant="success">{flash()}</Alert>
             </Show>
-            <EndpointCard
-              url={current().mcpResource}
-              note="Paste this URL into your MCP client. It discovers OAuth automatically; no client ID or secret is needed. Every project tool accepts project_id; pass it on every call because the session may restart between calls."
-            />
             <ConnectionCard
               connection={current().connection}
               busy={busy()}
               onDisconnect={disconnect}
+            />
+            <EndpointCard
+              url={current().mcpResource}
+              note="Paste this URL into your MCP client. It discovers OAuth automatically; no client ID or secret is needed. Every project tool accepts project_id; pass it on every call because the session may restart between calls."
             />
           </>
         )}

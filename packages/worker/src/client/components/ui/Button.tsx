@@ -7,19 +7,20 @@ export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 export type ButtonSize = "sm" | "md";
 
 const BASE =
-  "inline-flex cursor-pointer items-center justify-center gap-2 rounded-md font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-60";
+  "inline-flex select-none whitespace-nowrap cursor-pointer items-center justify-center gap-2 rounded-[6px] font-label transition-[color,background-color,border-color,opacity,transform] duration-[120ms] ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:pointer-events-none disabled:opacity-50 disabled:active:scale-100";
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: "bg-primary text-primary-content hover:bg-ink",
-  secondary: "border border-outline bg-surface-container text-ink hover:bg-surface-high",
-  ghost: "text-muted hover:bg-surface-container hover:text-ink",
+  primary: "btn-graphite text-ink-primary",
+  secondary:
+    "border border-border bg-surface-elevated text-ink-body hover:border-ink-dim hover:text-ink-primary",
+  ghost: "text-ink-secondary hover:bg-surface-card hover:text-ink-primary",
   danger:
-    "border border-error-container bg-error-container text-on-error-container hover:bg-surface-high",
+    "border border-border bg-surface-elevated text-ink-body hover:border-ink-dim hover:text-ink-primary",
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: "px-3 py-1.5 text-button",
-  md: "px-4 py-2 text-button",
+  sm: "h-7 px-2.5 text-label-sm",
+  md: "h-10 px-4 text-label-md",
 };
 
 export function buttonClass(

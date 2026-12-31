@@ -2,16 +2,26 @@ import { createSignal, Show } from "solid-js";
 import { ApiError, apiGet, type AuthorizeInfo, type ConnectionStatus } from "../api";
 import { ConsentActions } from "../components/ConsentActions";
 import { ConsentSummary } from "../components/ConsentSummary";
-import { AppShell } from "../components/layout/AppShell";
-import { PageHeading } from "../components/layout/PageHeading";
-import { Alert } from "../components/ui/Alert";
-import { LinkButton } from "../components/ui/Button";
-import { PageSpinner } from "../components/ui/Spinner";
+import {
+  FocusBanner,
+  FocusedFlow,
+  FocusHeader,
+  FocusLoading,
+  FocusMeta,
+  QUIET_LINK_CLASS,
+} from "../components/focus/FocusedFlow";
 
-export function AuthorizePage() {
-  const [info, setInfo] = createSignal<AuthorizeInfo | null>(null);
-  const [error, setError] = createSignal<string | null>(null);
-  const [loading, setLoading] = createSignal(true);
+export interface AuthorizePreview {
+  info: AuthorizeInfo | null;
+  loading?: boolean;
+  error?: string | null;
+  previewConnection?: ConnectionStatus;
+}
+
+export function AuthorizePage(props: { preview?: AuthorizePreview; embedded?: boolean } = {}) {
+  const [info, setInfo] = createSignal<AuthorizeInfo | null>(props.preview?.info ?? null);
+  const [error, setError] = createSignal<string | null>(props.preview?.error ?? null);
+  const [loading, setLoading] = createSignal(props.preview ? (props.preview.loading ?? false) : true);
 
   async function load() {
     setLoading(true);
@@ -29,39 +39,68 @@ export function AuthorizePage() {
       setLoading(false);
     }
   }
-  void load();
+  if (!props.preview) void load();
 
   function onConnected(connection: ConnectionStatus) {
     setInfo((prev) => (prev ? { ...prev, connection } : prev));
-    void load();
+    if (!props.preview) void load();
   }
 
-  return (
-    <AppShell user={info()?.user ?? null}>
-      <PageHeading
-        eyebrow="OAuth 2.1 · Consent"
-        title={info() ? `Authorize ${info()!.details.clientName}?` : "Authorize"}
+  const title = () => {
+    const clientName = info()?.details.clientName;
+    return clientName ? `Authorize ${clientName}` : "Authorize";
+  };
+
+  const meta = () => {
+    const current = info();
+    if (!current) return loading() ? "OAuth 2.1 · loading" : "OAuth 2.1 · consent";
+    return (
+      <FocusMeta
+        leading={current.user ? current.user.login : "not signed in"}
+        trailing={current.details.clientDomain ?? current.details.redirectHost}
       />
-      <Show when={!loading()} fallback={<PageSpinner />}>
+    );
+  };
+
+  return (
+    <FocusedFlow width="auth" embedded={props.embedded}>
+      <FocusHeader title={title()} meta={meta()} />
+
+      <div class="mt-6 flex w-full flex-col gap-5">
         <Show
-          when={info()}
-          fallback={
-            <div class="flex flex-col gap-4">
-              <Alert variant="error">{error() ?? "Authorization failed."}</Alert>
-              <LinkButton href="/" class="w-fit">
-                Return home
-              </LinkButton>
-            </div>
-          }
+          when={!loading()}
+          fallback={<FocusLoading />}
         >
-          {(current) => (
-            <>
-              <ConsentSummary info={current()} />
-              <ConsentActions info={current()} onConnected={onConnected} />
-            </>
-          )}
+          <Show
+            when={info()}
+            fallback={
+              <div class="flex flex-col gap-4">
+                <FocusBanner tone="danger">{error() ?? "Authorization failed."}</FocusBanner>
+                <p class="text-ui leading-snug text-muted">
+                  Close this tab and start again from your MCP client.
+                </p>
+                <div class="flex items-center gap-2 text-ui text-muted">
+                  <a href="/" class={QUIET_LINK_CLASS}>
+                    Back to overview
+                  </a>
+                </div>
+              </div>
+            }
+          >
+            {(current) => (
+              <>
+                <ConsentSummary info={current()} />
+                <ConsentActions
+                  info={current()}
+                  onConnected={onConnected}
+                  preview={props.preview !== undefined}
+                  previewConnection={props.preview?.previewConnection}
+                />
+              </>
+            )}
+          </Show>
         </Show>
-      </Show>
-    </AppShell>
+      </div>
+    </FocusedFlow>
   );
 }

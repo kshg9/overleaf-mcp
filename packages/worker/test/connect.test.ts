@@ -89,16 +89,20 @@ describe("Connect Overleaf with a pasted cookie", () => {
     const appJs = await SELF.fetch(`${BASE}/assets/app.js`);
     expect(appJs.status).toBe(200);
     const bundle = await appJs.text();
-    expect(bundle).toContain("How to get your Overleaf cookie");
+    expect(bundle).toContain("Where do I find my Overleaf cookie?");
     expect(bundle).toContain("Open DevTools");
     expect(bundle).toContain("Request Headers");
     expect(bundle).toContain("overleaf_session2=");
-    expect(bundle).toContain("Security:");
-    expect(bundle).toContain("Validate and save cookie");
+    expect(bundle).toContain("AES-256-GCM");
+    expect(bundle).toContain("Reconnect Overleaf");
+    expect(bundle).not.toContain("Craft controls");
+    expect(bundle).not.toContain("kitlangton");
 
     const appCss = await SELF.fetch(`${BASE}/assets/app.css`);
     expect(appCss.status).toBe(200);
-    expect(await appCss.text()).toContain("Red Hat Display");
+    const css = await appCss.text();
+    expect(css).toContain("ui-sans-serif");
+    expect(css).not.toContain("Red Hat Display");
 
     const { response: apiResponse, body: info } = await getJson<ConsoleInfo>(jar, "/api/console");
     expect(apiResponse.status).toBe(200);

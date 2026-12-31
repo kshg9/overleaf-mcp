@@ -58,8 +58,6 @@ export function isAdminIdentity(
   return false;
 }
 
-export const isAdminUser = isAdminIdentity;
-
 /**
  * Opportunistically delete expired invites that were not fully redeemed so the
  * table stays clean without a background cron job.
@@ -115,7 +113,10 @@ export async function createInvite(
   const now = new Date();
   const nowIso = now.toISOString();
   const preset = options.expiresIn ?? options.expiry;
-  const ttlDays = Math.min(Math.max(options.ttlDays ?? DEFAULT_INVITE_TTL_DAYS, 1), DEFAULT_INVITE_TTL_DAYS);
+  const ttlDays = Math.min(
+    Math.max(options.ttlDays ?? DEFAULT_INVITE_TTL_DAYS, 1),
+    DEFAULT_INVITE_TTL_DAYS,
+  );
   const expiresAt = preset
     ? computeExpiresAt(preset, now)
     : new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000).toISOString();

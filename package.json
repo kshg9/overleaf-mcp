@@ -11,7 +11,7 @@
   "packageManager": "pnpm@12.9.0",
   "scripts": {
     "build": "pnpm --filter @overleaf-mcp/core build && pnpm --filter @overleaf-mcp/worker build",
-    "dev": "pnpm run build && pnpm --filter @overleaf-mcp/worker dev",
+    "dev": "pnpm --filter @overleaf-mcp/core build && OVERLEAF_LAB=1 pnpm --filter @overleaf-mcp/worker build && pnpm --filter @overleaf-mcp/worker dev",
     "deploy": "pnpm run build && pnpm --filter @overleaf-mcp/worker deploy",
     "deploy:dry-run": "pnpm run build && pnpm --filter @overleaf-mcp/worker deploy:dry-run",
     "typecheck": "pnpm --filter @overleaf-mcp/core build && pnpm --filter @overleaf-mcp/core typecheck && pnpm --filter @overleaf-mcp/worker typecheck",

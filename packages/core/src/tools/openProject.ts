@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { memberName } from "../api/projectTypes.js";
+import { errorText } from "../util/error.js";
 import { logger } from "../util/logger.js";
 import { failFrom, withProjectLock } from "./project.js";
 import { defineTool, type ToolDefinition } from "./types.js";
@@ -40,8 +42,8 @@ export function openProjectTools(): ToolDefinition[] {
             compiler: project.compiler,
             spell_check_language: project.spellCheckLanguage,
             public_access_level: project.publicAccesLevel,
-            owner: project.owner ? { email: project.owner.email, name: [project.owner.first_name, project.owner.last_name].filter(Boolean).join(" ") || undefined } : undefined,
-            members: (project.members ?? []).map((m) => ({ email: m.email, name: [m.first_name, m.last_name].filter(Boolean).join(" ") || undefined, privileges: m.privileges })),
+            owner: project.owner ? { email: project.owner.email, name: memberName(project.owner) } : undefined,
+            members: (project.members ?? []).map((m) => ({ email: m.email, name: memberName(m), privileges: m.privileges })),
           };
           return {
             content: [
@@ -58,7 +60,7 @@ export function openProjectTools(): ToolDefinition[] {
             structuredContent: summary,
           };
         } catch (err) {
-          logger.error("open_project failed", err instanceof Error ? err.message : String(err));
+          logger.error("open_project failed", errorText(err));
           return failFrom("Failed to open project", err);
         }
       },

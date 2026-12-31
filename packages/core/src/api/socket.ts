@@ -21,6 +21,7 @@ import type { ProjectEntity } from "./projectTypes.js";
 import type { FetchLike } from "../util/fetch.js";
 import { mergeSetCookies } from "../util/cookies.js";
 import { latin1ToUtf8 } from "../util/base64.js";
+import { errorText } from "../util/error.js";
 import { logger as defaultLogger, type Logger } from "../util/logger.js";
 
 export interface OtUpdate {
@@ -152,8 +153,7 @@ export class OverleafSocket {
       });
     } catch (err) {
       if (isSessionLevelError(err)) throw err;
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new OverleafApiError(0, "", `WebSocket upgrade request failed: ${msg}`);
+      throw new OverleafApiError(0, "", `WebSocket upgrade request failed: ${errorText(err)}`);
     }
     if (upgradeRes.status >= 300 && upgradeRes.status < 400) {
       throw new OverleafAuthError(`WebSocket upgrade redirected (HTTP ${upgradeRes.status}) — session expired`);
@@ -246,13 +246,23 @@ export class OverleafSocket {
     });
   }
 
-  private handleClosed(code?: number, reason?: string): void {
-    this.stopHeartbeats();
-    this.closed = true;
-    const r = reason ?? "";
-    this.log.warn(`socket closed code=${code ?? "?"} reason=${r}`);
-    const err = new Error(`socket closed (${code ?? "?"}) ${r}`);
-    this.pendingConnectReject?.(err);
+  private sendRaw(frame: string): void {
+    try {
+      this.ws?.send(frame);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private closeRaw(): void {
+    try {
+      this.ws?.close();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  private rejectPending(err: Error): void {
     for (const [, p] of this.pending) {
       clearTimeout(p.timer);
       p.reject(err);
@@ -260,15 +270,19 @@ export class OverleafSocket {
     this.pending.clear();
   }
 
+  private handleClosed(code?: number, reason?: string): void {
+    this.stopHeartbeats();
+    this.closed = true;
+    const r = reason ?? "";
+    this.log.warn(`socket closed code=${code ?? "?"} reason=${r}`);
+    const err = new Error(`socket closed (${code ?? "?"}) ${r}`);
+    this.pendingConnectReject?.(err);
+    this.rejectPending(err);
+  }
+
   private startHeartbeats(): void {
     this.heartbeatTimer = setInterval(() => {
-      if (this.isOpen()) {
-        try {
-          this.ws?.send("2::");
-        } catch {
-          /* ignore */
-        }
-      }
+      if (this.isOpen()) this.sendRaw("2::");
     }, this.heartbeatInterval);
   }
 
@@ -293,20 +307,12 @@ export class OverleafSocket {
         this.log.warn("server sent disconnect frame");
         this.closed = true;
         this.pendingConnectReject?.(new Error("server sent disconnect frame"));
-        try {
-          this.ws?.close();
-        } catch {
-          /* ignore */
-        }
+        this.closeRaw();
         return;
       case "1": // connect ack — usually with empty endpoint
         return;
       case "2": // heartbeat from server, echo back
-        try {
-          this.ws?.send("2::");
-        } catch {
-          /* ignore */
-        }
+        this.sendRaw("2::");
         return;
       case "5": {
         // Event: `5:<id>[+]::{"name":"event","args":[...]}`
@@ -367,17 +373,9 @@ export class OverleafSocket {
         this.log.error("server error frame, treating as auth-recoverable", data);
         const authErr = new OverleafAuthError(`server error frame: ${data}`);
         this.pendingConnectReject?.(authErr);
-        for (const [, p] of this.pending) {
-          clearTimeout(p.timer);
-          p.reject(authErr);
-        }
-        this.pending.clear();
+        this.rejectPending(authErr);
         this.closed = true;
-        try {
-          this.ws?.close();
-        } catch {
-          /* ignore */
-        }
+        this.closeRaw();
         return;
       }
       default:
@@ -407,7 +405,8 @@ export class OverleafSocket {
   }
 
   async emit<T = unknown>(name: string, args: unknown[] = [], timeoutMs = 15_000): Promise<T> {
-    if (!this.ws || !this.isOpen()) {
+    const ws = this.ws;
+    if (!ws || !this.isOpen()) {
       throw new OverleafApiError(0, "", "socket not open");
     }
     const ackId = this.nextAckId++;
@@ -423,7 +422,7 @@ export class OverleafSocket {
         timer,
       });
       try {
-        this.ws!.send(frame);
+        ws.send(frame);
       } catch (e) {
         clearTimeout(timer);
         this.pending.delete(ackId);
@@ -440,18 +439,10 @@ export class OverleafSocket {
     this.stopHeartbeats();
     this.closed = true;
     if (this.ws) {
-      try {
-        this.ws.close();
-      } catch {
-        /* ignore */
-      }
+      this.closeRaw();
       this.ws = null;
     }
-    for (const [, p] of this.pending) {
-      clearTimeout(p.timer);
-      p.reject(new Error("socket closed by client"));
-    }
-    this.pending.clear();
+    this.rejectPending(new Error("socket closed by client"));
   }
 }
 
