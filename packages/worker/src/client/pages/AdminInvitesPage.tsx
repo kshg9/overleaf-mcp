@@ -12,6 +12,7 @@ import { Alert } from "../components/ui/Alert";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Icon } from "../components/ui/Icon";
+import { RollingNumber } from "../components/ui/RollingNumber";
 import { PageSpinner } from "../components/ui/Spinner";
 
 function formatShortDate(iso: string | null): string {
@@ -210,7 +211,8 @@ export function AdminInvitesPage() {
               <header class="flex items-baseline justify-between gap-4 border-b border-border px-6 py-4">
                 <h2 class="font-title text-title-md text-ink-primary">Issued links</h2>
                 <span class="font-mono text-mono-sm text-ink-secondary tabular-nums">
-                  {activeCount()} active · {redeemedCount()} redeemed
+                  <RollingNumber value={activeCount()} duration={420} /> active ·{" "}
+                  <RollingNumber value={redeemedCount()} duration={420} /> redeemed
                 </span>
               </header>
 
@@ -302,7 +304,7 @@ export function AdminInvitesPage() {
               <header class="flex items-baseline justify-between gap-4 border-b border-border px-6 py-4">
                 <h2 class="font-title text-title-md text-ink-primary">Registered users</h2>
                 <span class="font-mono text-mono-sm text-ink-secondary tabular-nums">
-                  {current().users.length}
+                  <RollingNumber value={current().users.length} duration={420} />
                   {current().maxUsers ? ` / ${current().maxUsers}` : ""} users
                 </span>
               </header>

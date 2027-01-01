@@ -1,9 +1,7 @@
-import "@kitlangton/rolling-number/styles.css";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { defineControls, knob } from "@kitlangton/knobs";
 import { mountPanel } from "@kitlangton/knobs/panel";
-import { createRollingNumber, type RollingNumberController } from "@kitlangton/rolling-number";
 import type {
   AuthorizeInfo,
   ConnectionStatus,
@@ -13,6 +11,7 @@ import type {
 } from "../api";
 import { Logo } from "../components/brand/Logo";
 import { TrackedChangesVisualizer } from "../components/TrackedChangesVisualizer";
+import { RollingNumber } from "../components/ui/RollingNumber";
 import { AuthorizePage } from "../pages/AuthorizePage";
 import { ConnectPage } from "../pages/ConnectPage";
 import { LoginPage } from "../pages/LoginPage";
@@ -206,8 +205,6 @@ export function LabPage() {
 
   let panelHost: HTMLDivElement | undefined;
   let panel: ReturnType<typeof mountPanel> | undefined;
-  let rollingHost: HTMLSpanElement | undefined;
-  let rolling: RollingNumberController | undefined;
 
   onSettled(() => {
     if (panelHost) {
@@ -218,27 +215,11 @@ export function LabPage() {
         keys: { random: false, mutate: false },
       });
     }
-    if (rollingHost) {
-      rolling = createRollingNumber(rollingHost, {
-        value: values().motionMs,
-        animated: !prefersReducedMotion(),
-        duration: 420,
-        format: { maximumFractionDigits: 0 },
-      });
-    }
     return () => {
       unsubscribe();
-      rolling?.destroy();
       panel?.dispose();
     };
   });
-
-  createEffect(
-    () => values().motionMs,
-    (motion) => {
-      rolling?.update({ value: motion });
-    },
-  );
 
   const styleVars = () =>
     [
@@ -266,7 +247,12 @@ export function LabPage() {
             <span class="inline-flex items-center gap-1.5">
               motion
               <span class="text-ink tabular-nums">
-                <span ref={(element) => { rollingHost = element; }} />
+                <RollingNumber
+                  value={values().motionMs}
+                  animated={!prefersReducedMotion()}
+                  duration={420}
+                  format={{ maximumFractionDigits: 0 }}
+                />
               </span>
               ms
             </span>

@@ -1,5 +1,6 @@
 import { render } from "@solidjs/web";
 import { createRouter } from "@solidjs/router";
+import "@kitlangton/rolling-number/styles.css";
 import "./index.css";
 import { AdminInvitesPage } from "./pages/AdminInvitesPage";
 import { AuthorizePage } from "./pages/AuthorizePage";

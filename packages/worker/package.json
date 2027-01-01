@@ -15,8 +15,9 @@
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.5.0",
-    "@fontsource/commissioner": "^6.0.2",
+    "@fontsource/commissioner": "^6.0.3",
     "@fontsource/red-hat-mono": "^6.0.1",
+    "@kitlangton/rolling-number": "0.4.1",
     "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@modelcontextprotocol/server": "2.6.0",
     "@overleaf-mcp/core": "workspace:*",
@@ -26,18 +27,17 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.13.0",
-    "@cloudflare/workers-types": "5.20261217.1",
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "@cloudflare/workers-types": "5.20261229.1",
     "@kitlangton/knobs": "0.3.0",
-    "@kitlangton/rolling-number": "0.4.1",
     "@modelcontextprotocol/client": "2.6.0",
     "@solidjs/vite-plugin": "^3.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
-    "typescript": "5.9.3",
-    "vite": "^8.4.5",
+    "typescript": "7.1.2",
+    "vite": "^8.4.6",
     "vite-plugin-singlefile": "^2.3.4",
-    "vitest": "4.1.12",
-    "wrangler": "4.176.0"
+    "vitest": "5.1.2",
+    "wrangler": "4.177.0"
   }
 }
