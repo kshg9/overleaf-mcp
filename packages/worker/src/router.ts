@@ -103,7 +103,12 @@ export async function handleDefaultRequest(request: Request, env: Env): Promise<
 
   // Static assets are normally served by Cloudflare before the Worker; this
   // fallback also serves them in local/test environments through the binding.
-  if (pathname.startsWith("/assets/") || pathname === "/icon.svg" || pathname === "/icon.png") {
+  if (
+    pathname.startsWith("/assets/") ||
+    pathname === "/icon.svg" ||
+    pathname === "/icon.png" ||
+    pathname === "/favicon.ico"
+  ) {
     if (env.ASSETS) return env.ASSETS.fetch(request);
     return textResponse("Not found\n", 404);
   }

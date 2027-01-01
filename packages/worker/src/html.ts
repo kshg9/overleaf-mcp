@@ -37,6 +37,8 @@ function renderDocument(options: {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(options.title)}</title>
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/png" sizes="256x256" href="/icon.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="stylesheet" href="/assets/app.css?v=${ASSET_VERSION}">
 </head>
 <body class="bg-surface text-ink antialiased">
