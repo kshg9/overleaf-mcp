@@ -44,6 +44,11 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	"triggers": {
+		"crons": [
+			"0 3 * * *"
+		]
+	},
 	// One Durable Object per stable user id. It owns the user's Overleaf socket,
 	// active project, doc cache, and serialized tool calls.
 	"durable_objects": {

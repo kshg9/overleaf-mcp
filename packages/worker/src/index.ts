@@ -14,6 +14,7 @@ import {
   type ToolResponse,
 } from "@overleaf-mcp/core";
 import { z } from "zod";
+import { cleanupExpiredRows } from "./cleanup";
 import { handleDefaultRequest, handleProtectedResourceWellKnown, MCP_SCOPES } from "./router";
 import { callUserTool, type ToolCallOutcome } from "./user-session-runtime";
 import { createReconnectElicitation } from "./mcpElicitation";
@@ -295,5 +296,8 @@ export default {
       return Promise.resolve(handleProtectedResourceWellKnown(request, env, "overleaf-mcp"));
     }
     return oauthProvider.fetch(request, env, ctx);
+  },
+  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+    await cleanupExpiredRows(env.DB);
   },
 } satisfies ExportedHandler<Env>;
