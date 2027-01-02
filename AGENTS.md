@@ -62,7 +62,8 @@ duplicate a schema between Worker and DO.
 ```text
 src/                Worker runtime: router, OAuth provider wiring, GitHub login,
                     console + connect APIs, credential crypto/storage, rate
-                    limits, UserSession Durable Object (user-session.ts)
+                    limits, UserSession Durable Object (user-session.ts),
+                    invites + admin API, daily cron cleanup (cleanup.ts)
 src/client/         SolidJS 2 + DaisyUI SPA (Vite -> dist/client, served via ASSETS)
 migrations/         D1 migrations
 wrangler.jsonc      Bindings: OAUTH_KV, DB (D1), USER_SESSION (DO), ASSETS, vars
@@ -99,10 +100,36 @@ Tests: `packages/core/test` uses Vitest with fake Overleaf HTTP/Socket.IO
 servers; `packages/worker/test` uses `@cloudflare/vitest-plugin`. Keep both
 green before committing.
 
+## Recipes
+
+**Add a tool:** one file in `packages/core/src/tools/`, add it to
+`registry.ts`, set `annotations`, add a test in `packages/core/test`.
+
+**Change the schema:** add a new numbered migration; never edit an applied one.
+Apply with `wrangler d1 migrations apply DB --remote` before deploying.
+
+**Finish any change:** run `pnpm run check`.
+
+## Security rules
+
+- Every query for user data is scoped by `userId`.
+- State-changing routes check the request origin.
+- Redirect targets go through `safeLocalNext`; check the normalised result,
+  not only the input.
+- Keep the Content-Security-Policy strict: no inline or third-party scripts.
+
+## Stop and ask
+
+Anything touching auth, consent, encryption, invites, a migration, or the
+protocol invariants above: say what you plan first, or hand it to a stronger
+model.
+
 ## Conventions
 
 - No `any` unless unavoidable; validate at trust boundaries.
 - No emojis in commits, issues, comments, or code.
 - Tool names, descriptions, and argument names are stable API; changing them is
   a breaking change.
-- Never commit unless the user asks.
+- Never commit, push or deploy unless the user asks.
+- Use `pnpm run deploy:dry-run` to preview. Never append `--dry-run` to
+  `pnpm deploy`; some pnpm versions drop it and deploy for real.
